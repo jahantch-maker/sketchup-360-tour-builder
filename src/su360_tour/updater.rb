@@ -1,15 +1,24 @@
 # Update button: checks GitHub for a newer version and installs it.
+#
+# It tries SketchUp's own downloader first. If that gives no answer within
+# a few seconds, or fails, it falls back to plain Ruby (Net::HTTP).
+# Every step is written to the Ruby Console (Window > Ruby Console).
 
 require 'json'
 require 'tmpdir'
 
 module SU360Tour
   module Updater
-    REPO   = 'jahantch-maker/sketchup-360-tour-builder'.freeze
-    BRANCH = 'main'.freeze
-    RAW    = "https://raw.githubusercontent.com/#{REPO}/#{BRANCH}".freeze
+    REPO    = 'jahantch-maker/sketchup-360-tour-builder'.freeze
+    BRANCH  = 'main'.freeze
+    RAW     = "https://raw.githubusercontent.com/#{REPO}/#{BRANCH}".freeze
+    TIMEOUT = 8 # seconds to wait for SketchUp's downloader
 
     module_function
+
+    def log(msg)
+      puts "[360 Tour Builder updater] #{msg}"
+    end
 
     def newer?(remote, local)
       a = remote.to_s.split('.').map(&:to_i)
@@ -17,43 +26,95 @@ module SU360Tour
       (a <=> b) == 1
     end
 
-    # Keeps a reference to each request; SketchUp drops requests that are
-    # garbage collected before they finish.
-    def get(url, &block)
-      @requests ||= []
-      req = Sketchup::Http::Request.new("#{url}?t=#{Time.now.to_i}", Sketchup::Http::GET)
-      @requests << req
-      req.start do |r, res|
-        @requests.delete(r)
-        block.call(res)
+    # Fetches url and calls block once with [body_or_nil, error_or_nil].
+    def fetch(url, &block)
+      full = "#{url}?t=#{Time.now.to_i}"
+      done = false
+      finish = lambda do |body, err|
+        next if done
+        done = true
+        begin
+          block.call(body, err)
+        rescue StandardError => e
+          log("Error after download: #{e.class}: #{e.message}\n#{e.backtrace.first(5).join("\n")}")
+          UI.messagebox("Update error: #{e.message}")
+        end
       end
+
+      started = false
+      if defined?(Sketchup::Http::Request)
+        begin
+          @requests ||= []
+          req = Sketchup::Http::Request.new(full, Sketchup::Http::GET)
+          @requests << req
+          req.start do |r, res|
+            @requests.delete(r)
+            code = res ? res.status_code : nil
+            log("SketchUp downloader: #{url} -> #{code.inspect}")
+            if code == 200
+              finish.call(res.body.to_s.dup.force_encoding('BINARY'), nil)
+            else
+              UI.start_timer(0, false) { fallback(full, finish) }
+            end
+          end
+          started = true
+        rescue StandardError => e
+          log("SketchUp downloader could not start: #{e.message}")
+        end
+      end
+
+      if started
+        UI.start_timer(TIMEOUT, false) do
+          unless done
+            log("No answer after #{TIMEOUT}s, trying plain Ruby download")
+            fallback(full, finish)
+          end
+        end
+      else
+        fallback(full, finish)
+      end
+    end
+
+    def fallback(url, finish)
+      require 'net/http'
+      require 'uri'
+      uri = URI(url)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = true
+      http.open_timeout = 10
+      http.read_timeout = 30
+      res = http.request(Net::HTTP::Get.new(uri.request_uri))
+      log("Ruby downloader: #{url} -> #{res.code}")
+      if res.is_a?(Net::HTTPSuccess)
+        finish.call(res.body.to_s.force_encoding('BINARY'), nil)
+      else
+        finish.call(nil, "GitHub answered #{res.code}")
+      end
+    rescue StandardError => e
+      log("Ruby downloader failed: #{e.class}: #{e.message}")
+      finish.call(nil, e.message)
     end
 
     # silent: only speak up when an update exists (used when the panel opens).
     def check(silent = false, &status)
       status ||= proc { |_s| }
       status.call('Checking for updates...')
-      get("#{RAW}/version.json") do |res|
-        if res.nil? || res.status_code != 200
-          status.call('Could not reach GitHub to check for updates.')
-          UI.messagebox("Could not check for updates (GitHub answered #{res ? res.status_code : 'nothing'}).") unless silent
+      log("Checking #{RAW}/version.json (installed: #{PLUGIN_VERSION})")
+      fetch("#{RAW}/version.json") do |body, err|
+        if body.nil?
+          status.call("Could not check for updates: #{err}")
+          UI.messagebox("Could not check for updates.\n\n#{err}\n\nDetails are in Window > Ruby Console.") unless silent
           next
         end
-        begin
-          info = JSON.parse(res.body)
-        rescue JSON::ParserError
-          status.call('The update information on GitHub could not be read.')
-          next
-        end
+        info = JSON.parse(body.force_encoding('UTF-8'))
         remote = info['version'].to_s
+        log("Latest on GitHub: #{remote}")
         if newer?(remote, PLUGIN_VERSION)
           status.call("Version #{remote} is available.")
           msg = "360 Tour Builder #{remote} is available (you have #{PLUGIN_VERSION}).\n\n"
-          msg << "What's new:\n#{info['notes']}\n\n" if info['notes'] && !info['notes'].to_s.empty?
+          msg << "What's new:\n#{info['notes']}\n\n" unless info['notes'].to_s.empty?
           msg << 'Install it now?'
-          if UI.messagebox(msg, MB_YESNO) == IDYES
-            download_and_install(info, status)
-          end
+          download_and_install(info, status) if UI.messagebox(msg, MB_YESNO) == IDYES
         else
           status.call("You have the latest version (#{PLUGIN_VERSION}).")
           UI.messagebox("You have the latest version (#{PLUGIN_VERSION}).") unless silent
@@ -63,46 +124,21 @@ module SU360Tour
 
     def download_and_install(info, status)
       path = info['rbz'] || 'dist/su360_tour_builder.rbz'
-      url = "#{RAW}/#{path}"
       status.call('Downloading the update...')
-      get(url) do |res|
-        if res.nil? || res.status_code != 200
-          UI.messagebox("The download failed (GitHub answered #{res ? res.status_code : 'nothing'}).")
-          status.call('Download failed.')
-          next
-        end
-        body = res.body.to_s.dup.force_encoding('BINARY')
+      fetch("#{RAW}/#{path}") do |body, err|
         expected = info['size'].to_i
-        if body[0, 2] != 'PK' || (expected > 0 && body.bytesize != expected)
-          body = download_fallback(url)
-        end
-        unless body && body[0, 2] == 'PK'
-          UI.messagebox('The downloaded file looks damaged. Please try again later.')
-          status.call('Download damaged.')
+        if body.nil? || body[0, 2] != 'PK' || (expected > 0 && body.bytesize != expected)
+          log("Download problem: #{err} size=#{body ? body.bytesize : 0} expected=#{expected}")
+          status.call('Download failed.')
+          UI.messagebox("The update could not be downloaded. #{err}\n\nDetails are in Window > Ruby Console.")
           next
         end
         file = File.join(Dir.tmpdir, "su360_tour_builder_#{info['version']}.rbz")
         File.binwrite(file, body)
-        begin
-          Sketchup.install_from_archive(file)
-          status.call("Version #{info['version']} installed. Restart SketchUp to use it.")
-          UI.messagebox("Version #{info['version']} is installed.\n\nPlease close and reopen SketchUp to finish the update.")
-        rescue StandardError => e
-          UI.messagebox("The update could not be installed: #{e.message}")
-          status.call('Install failed.')
-        end
+        Sketchup.install_from_archive(file)
+        status.call("Version #{info['version']} installed. Restart SketchUp to use it.")
+        UI.messagebox("Version #{info['version']} is installed.\n\nPlease close and reopen SketchUp to finish the update.")
       end
-    end
-
-    # Plain Ruby download, used if SketchUp's own downloader changed the bytes.
-    def download_fallback(url)
-      require 'net/http'
-      require 'uri'
-      uri = URI("#{url}?t=#{Time.now.to_i}")
-      res = Net::HTTP.get_response(uri)
-      res.is_a?(Net::HTTPSuccess) ? res.body.to_s.force_encoding('BINARY') : nil
-    rescue StandardError
-      nil
     end
   end
 end

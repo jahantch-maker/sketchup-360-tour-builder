@@ -6,7 +6,7 @@ require 'extensions.rb'
 
 module SU360Tour
   PLUGIN_NAME    = '360 Tour Builder'.freeze
-  PLUGIN_VERSION = '0.3.0'.freeze
+  PLUGIN_VERSION = '0.3.1'.freeze
   PLUGIN_DIR     = File.join(File.dirname(__FILE__), 'su360_tour').freeze
 
   unless file_loaded?(__FILE__)

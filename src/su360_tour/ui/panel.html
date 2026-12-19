@@ -360,6 +360,7 @@
     });
     $('count').textContent = panos.length + ' panorama' + (panos.length === 1 ? '' : 's') + ' ready';
     $('save').disabled = !panos.length || capturing;
+    $('tour').disabled = !panos.length || capturing;
   }
 
   // ---------------- saving ----------------
@@ -367,7 +368,18 @@
 
   $('save').onclick = function () { call('chooseFolder'); };
   $('open').onclick = function () { call('openFolder'); };
-  $('tour').onclick = function () { call('openTour'); };
+  $('tour').onclick = function () {
+    if (!panos.length) return;
+    var floors = {};
+    panos.forEach(function (p) { floors[p.floor] = p.floorLabel; });
+    var tour = {
+      floors: Object.keys(floors).sort(function (a, b) { return a - b; }).map(function (k) { return { index: +k, label: floors[k] }; }),
+      points: panos.map(function (p) { return { id: slug(p.name), room: p.room, floor: p.floor, scene: p.name, heading: p.heading, img: p.dataUrl }; })
+    };
+    var s = JSON.stringify(tour), CH = 1000000, total = Math.ceil(s.length / CH);
+    status('Making the client tour&hellip;');
+    for (var i = 0; i < total; i++) call('tourChunk', i, total, s.substr(i * CH, CH));
+  };
   $('lighting').onchange = function () { call('setLighting', $('lighting').value); };
 
   var saveQueue = [], savedCount = 0;
@@ -449,6 +461,10 @@
         };
         call('saveTour', JSON.stringify(tour, null, 2));
       }
+    },
+    tourOpened: function (d) {
+      $('open').disabled = false;
+      status('Client tour opened and kept at <b>' + esc(d.html) + '</b>. Send this file to your client.');
     },
     allSaved: function (d) {
       $('open').disabled = false;

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 30674,
-  "notes": "Update button: get new versions from GitHub with one click."
+  "size": 31589,
+  "notes": "Fixed: Update button now always answers (and shows errors). Open client tour works without saving JPGs, and the tour HTML is kept in a folder next to your model."
 }

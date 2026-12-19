@@ -94,8 +94,11 @@ module SU360Tour
         save_chunk(file.to_s, idx.to_i, total.to_i, data.to_s)
       end
       d.add_action_callback('saveTour') { |_c, json| save_tour_json(json.to_s) }
-      d.add_action_callback('openFolder') { |_c| UI.openURL("file:///#{@save_dir}") if @save_dir }
-      d.add_action_callback('openTour') { |_c| UI.openURL("file:///#{@tour_html}") if @tour_html }
+      d.add_action_callback('openFolder') do |_c|
+        dir = @save_dir || (@tour_html && File.dirname(@tour_html))
+        open_file(dir) if dir
+      end
+      d.add_action_callback('tourChunk') { |_c, idx, total, data| tour_chunk(idx.to_i, total.to_i, data.to_s) }
       d.add_action_callback('setLighting') { |_c, v| Settings.lighting = v.to_s }
     end
 
@@ -271,24 +274,65 @@ module SU360Tour
       s.to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;').gsub('"', '&quot;')
     end
 
-    # One self-contained page (images embedded) that opens in any browser,
-    # on phone or PC, by double-click or from a web link.
-    def write_tour_html(tour)
+    def model_title
+      t = Sketchup.active_model.title.to_s
+      t.empty? ? '360 Tour' : t
+    end
+
+    # Folder used when the tour is opened without "Save all to folder":
+    # next to the .skp file, or Documents\360 Tours for an unsaved model.
+    def default_dir
       model = Sketchup.active_model
-      title = model.title.to_s.empty? ? '360 Tour' : model.title.to_s
+      base = if model.path.to_s.empty?
+               File.join(Dir.home, 'Documents', '360 Tours')
+             else
+               File.dirname(model.path)
+             end
+      dir = File.join(base, "#{safe_file(model_title)}_360")
+      FileUtils.mkdir_p(dir)
+      dir
+    end
+
+    # Fills the viewer template. data_json must already hold the images
+    # as data URLs, so the page is one self-contained file.
+    def write_html(dir, data_json)
+      json = data_json.gsub('</') { '<\/' }
+      tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'))
+      out = tpl.sub('__TOUR_DATA__') { json }.sub('__TOUR_TITLE__') { html_escape(model_title) }
+      path = File.join(dir, "#{safe_file(model_title)} - 360 Tour.html")
+      File.write(path, out)
+      path
+    end
+
+    # Used by "Save all to folder": images come from the saved JPGs.
+    def write_tour_html(tour)
       points = tour['points'].map do |p|
-        file = File.join(@save_dir, p['image'])
-        data = Base64.strict_encode64(File.binread(file))
+        data = Base64.strict_encode64(File.binread(File.join(@save_dir, p['image'])))
         { id: p['id'], room: p['room'], floor: p['floor'], scene: p['scene'],
           heading: p['heading'], img: "data:image/jpeg;base64,#{data}" }
       end
-      data = { title: title, floors: tour['floors'], points: points }
-      json = JSON.generate(data).gsub('</') { '<\/' }
-      tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'))
-      out = tpl.sub('__TOUR_DATA__') { json }.sub('__TOUR_TITLE__') { html_escape(title) }
-      path = File.join(@save_dir, "#{safe_file(title)} - 360 Tour.html")
-      File.write(path, out)
-      path
+      write_html(@save_dir, JSON.generate(title: model_title, floors: tour['floors'], points: points))
+    end
+
+    # Used by "Open client tour": the page arrives from the panel in chunks.
+    def tour_chunk(idx, total, data)
+      @tour_buf = [] if idx.zero? || @tour_buf.nil?
+      @tour_buf[idx] = data
+      return unless @tour_buf.compact.size == total
+      json = @tour_buf.join
+      @tour_buf = nil
+      tour = JSON.parse(json)
+      tour['title'] = model_title
+      dir = @save_dir || default_dir
+      @tour_html = write_html(dir, JSON.generate(tour))
+      open_file(@tour_html)
+      js_call('tourOpened', { html: @tour_html })
+    rescue StandardError => e
+      UI.messagebox("The client tour could not be made: #{e.message}")
+    end
+
+    def open_file(path)
+      UI.openURL('file:///' + path.tr('\\', '/').gsub(' ', '%20'))
     end
   end
 
