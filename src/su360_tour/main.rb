@@ -1,0 +1,328 @@
+# 360 Tour Builder: menu, toolbar and the main panel.
+
+require 'sketchup.rb'
+require 'json'
+require 'base64'
+require 'fileutils'
+
+require File.join(SU360Tour::PLUGIN_DIR, 'core')
+require File.join(SU360Tour::PLUGIN_DIR, 'point_tool')
+require File.join(SU360Tour::PLUGIN_DIR, 'capture')
+require File.join(SU360Tour::PLUGIN_DIR, 'updater')
+
+module SU360Tour
+  module App
+    module_function
+
+    @dialog = nil
+    @infos = {}
+    @queue = []
+    @save_buffers = {}
+    @save_dir = nil
+
+    # ---------- dialog ----------
+
+    def show_panel
+      if @dialog && @dialog.visible?
+        @dialog.bring_to_front
+        send_list
+        return
+      end
+      @dialog = UI::HtmlDialog.new(
+        dialog_title: '360 Tour Builder',
+        preferences_key: 'SU360Tour_Panel',
+        scrollable: false,
+        resizable: true,
+        width: 1100,
+        height: 720,
+        style: UI::HtmlDialog::STYLE_DIALOG
+      )
+      @dialog.set_file(File.join(PLUGIN_DIR, 'ui', 'panel.html'))
+      add_callbacks(@dialog)
+      @dialog.show
+    end
+
+    def js(code)
+      @dialog.execute_script(code) if @dialog
+    end
+
+    def js_call(fn, payload)
+      js("SU360.#{fn}(#{JSON.generate(payload)})")
+    end
+
+    def add_callbacks(d)
+      d.add_action_callback('ready') do |_c|
+        send_list
+        js_call('setVersion', { version: PLUGIN_VERSION })
+        unless @update_checked
+          @update_checked = true
+          Updater.check(true) { |t| js_call('updateStatus', { text: t }) }
+        end
+      end
+      d.add_action_callback('checkUpdates') do |_c|
+        Updater.check(false) { |t| js_call('updateStatus', { text: t }) }
+      end
+      d.add_action_callback('refresh') { |_c| send_list }
+      d.add_action_callback('placePoint') do |_c|
+        Sketchup.active_model.select_tool(PointTool.new(proc { send_list }))
+      end
+      d.add_action_callback('setEyeHeight') do |_c, text|
+        begin
+          len = text.to_s.to_l
+          if len > 0.5.m && len < 3.m
+            Settings.eye_height = len
+          else
+            UI.messagebox('Eye height should be between 0.5 m and 3 m.')
+          end
+        rescue ArgumentError
+          UI.messagebox("Could not read \"#{text}\" as a length. Try 1.6m or 5'3\".")
+        end
+        send_list
+      end
+      d.add_action_callback('setWidth') { |_c, w| Settings.pano_width = w.to_i }
+      d.add_action_callback('goToScene') do |_c, name|
+        m = Sketchup.active_model
+        p = m.pages[name.to_s]
+        m.pages.selected_page = p if p
+      end
+      d.add_action_callback('fixScenes') { |_c, names| fix_scenes(Array(names)); send_list }
+      d.add_action_callback('create360') { |_c, names| start_capture(Array(names)) }
+      d.add_action_callback('stitched') { |_c, _name| UI.start_timer(0.05, false) { capture_next } }
+      d.add_action_callback('cancelCapture') { |_c| @queue = []; js_call('captureDone', {}) }
+      d.add_action_callback('chooseFolder') { |_c| choose_folder }
+      d.add_action_callback('saveChunk') do |_c, file, idx, total, data|
+        save_chunk(file.to_s, idx.to_i, total.to_i, data.to_s)
+      end
+      d.add_action_callback('saveTour') { |_c, json| save_tour_json(json.to_s) }
+      d.add_action_callback('openFolder') { |_c| UI.openURL("file:///#{@save_dir}") if @save_dir }
+      d.add_action_callback('openTour') { |_c| UI.openURL("file:///#{@tour_html}") if @tour_html }
+      d.add_action_callback('setLighting') { |_c, v| Settings.lighting = v.to_s }
+    end
+
+    # ---------- scene list ----------
+
+    def analyze_all
+      model = Sketchup.active_model
+      h = Settings.eye_height
+      @infos = {}
+      list = []
+      model.pages.each do |page|
+        info = Core.analyze_page(model, page, h)
+        @infos[page.name] = info
+        list << info
+      end
+      Core.assign_floors(list)
+      list
+    end
+
+    def send_list
+      return unless @dialog
+      list = analyze_all
+      model = Sketchup.active_model
+      payload = {
+        eyeHeight: Core.fmt(Settings.eye_height),
+        width: Settings.pano_width,
+        lighting: Settings.lighting,
+        modelName: model.title.to_s,
+        scenes: list.map do |i|
+          {
+            name: i[:name],
+            room: i[:room],
+            pluginPoint: i[:plugin_point],
+            floor: i[:floor],
+            floorLabel: Core.floor_label(i[:floor]),
+            height: i[:height] ? Core.fmt(i[:height]) : '?',
+            clearance: i[:clearance] ? Core.fmt(i[:clearance]) : '-',
+            warnings: i[:warnings],
+            needsFix: i[:needs_fix],
+            fixable: i[:fixable]
+          }
+        end
+      }
+      js_call('setList', payload)
+    end
+
+    def fix_scenes(names)
+      model = Sketchup.active_model
+      todo = names.map { |n| [model.pages[n], @infos[n]] }.select { |p, i| p && i && i[:needs_fix] && i[:fixable] }
+      return 0 if todo.empty?
+      model.start_operation('Fix 360 scenes', true)
+      todo.each { |page, info| Core.fix_page(model, page, info) }
+      model.commit_operation
+      todo.size
+    end
+
+    # ---------- capture ----------
+
+    def start_capture(names)
+      analyze_all
+      names = names.select { |n| @infos[n] }
+      if names.empty?
+        UI.messagebox('Tick at least one scene first.')
+        return
+      end
+      bad = names.select { |n| @infos[n][:needs_fix] && @infos[n][:fixable] }
+      unless bad.empty?
+        msg = "These scenes will be fixed first (level camera, eye height #{Core.fmt(Settings.eye_height)}):\n\n"
+        bad.each { |n| msg << "- #{n}: #{@infos[n][:warnings].join('; ')}\n" }
+        msg << "\nYou can undo this with Edit > Undo."
+        UI.messagebox(msg)
+        fix_scenes(bad)
+        analyze_all
+      end
+      nofloor = names.reject { |n| @infos[n][:fixable] }
+      unless nofloor.empty?
+        UI.messagebox("No floor was found under these cameras, so their current height is used:\n- " + nofloor.join("\n- "))
+      end
+      @queue = names.dup
+      @total = names.size
+      js_call('captureStarted', { total: @total })
+      capture_next
+    end
+
+    def face_size
+      # About 1.5x the pixels a face needs in the panorama, for sharpness.
+      w = Settings.pano_width
+      [[(w / 4.0 * 1.5).round, 512].max, 3072].min
+    end
+
+    def capture_next
+      if @queue.empty?
+        js_call('captureDone', {})
+        return
+      end
+      name = @queue.shift
+      model = Sketchup.active_model
+      page = model.pages[name]
+      info = @infos[name]
+      unless page && info
+        capture_next
+        return
+      end
+      js_call('progress', { name: name, done: @total - @queue.size - 1, total: @total })
+      result = nil
+      begin
+        Capture.with_capture_state(model) do
+          Capture.prepare_page(model, page)
+          result = Capture.capture_point(model, page, info, face_size)
+        end
+      rescue StandardError => e
+        js_call('captureError', { name: name, message: e.message })
+        UI.start_timer(0.05, false) { capture_next }
+        return
+      end
+      payload = {
+        name: name,
+        room: info[:room],
+        floor: info[:floor],
+        floorLabel: Core.floor_label(info[:floor]),
+        position: [info[:eye].x.to_m.round(3), info[:eye].y.to_m.round(3), info[:eye].z.to_m.round(3)],
+        floorZ: info[:floor_z] ? info[:floor_z].to_m.round(3) : nil,
+        heading: Capture.vec_a(info[:heading]),
+        width: Settings.pano_width,
+        faceSize: result[:size],
+        faces: result[:faces]
+      }
+      js_call('receiveFaces', payload)
+    end
+
+    # ---------- saving ----------
+
+    def choose_folder
+      model = Sketchup.active_model
+      base = model.path.to_s.empty? ? Dir.home : File.dirname(model.path)
+      dir = UI.select_directory(title: 'Choose where to save the 360 images', directory: base)
+      return unless dir
+      name = model.title.to_s.empty? ? 'Untitled' : model.title.to_s
+      @save_dir = File.join(dir, "#{name}_360")
+      FileUtils.mkdir_p(@save_dir)
+      @save_buffers = {}
+      js_call('folderChosen', { folder: @save_dir })
+    end
+
+    def safe_file(name)
+      n = File.basename(name).gsub(/[^0-9A-Za-z._\- ]/, '_')
+      n.empty? ? 'image.jpg' : n
+    end
+
+    def save_chunk(file, idx, total, data)
+      return unless @save_dir
+      file = safe_file(file)
+      buf = (@save_buffers[file] ||= [])
+      buf[idx] = data
+      return unless buf.compact.size == total
+      b64 = buf.join.sub(/\Adata:[^,]*,/, '')
+      File.binwrite(File.join(@save_dir, file), Base64.decode64(b64))
+      @save_buffers.delete(file)
+      js_call('fileSaved', { file: file })
+    end
+
+    def save_tour_json(json)
+      return unless @save_dir
+      File.write(File.join(@save_dir, 'tour.json'), json)
+      html = write_tour_html(JSON.parse(json))
+      @tour_html = html
+      js_call('allSaved', { folder: @save_dir, html: html })
+    rescue StandardError => e
+      UI.messagebox("The images were saved, but the tour page could not be made: #{e.message}")
+    end
+
+    def html_escape(s)
+      s.to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;').gsub('"', '&quot;')
+    end
+
+    # One self-contained page (images embedded) that opens in any browser,
+    # on phone or PC, by double-click or from a web link.
+    def write_tour_html(tour)
+      model = Sketchup.active_model
+      title = model.title.to_s.empty? ? '360 Tour' : model.title.to_s
+      points = tour['points'].map do |p|
+        file = File.join(@save_dir, p['image'])
+        data = Base64.strict_encode64(File.binread(file))
+        { id: p['id'], room: p['room'], floor: p['floor'], scene: p['scene'],
+          heading: p['heading'], img: "data:image/jpeg;base64,#{data}" }
+      end
+      data = { title: title, floors: tour['floors'], points: points }
+      json = JSON.generate(data).gsub('</') { '<\/' }
+      tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'))
+      out = tpl.sub('__TOUR_DATA__') { json }.sub('__TOUR_TITLE__') { html_escape(title) }
+      path = File.join(@save_dir, "#{safe_file(title)} - 360 Tour.html")
+      File.write(path, out)
+      path
+    end
+  end
+
+  unless file_loaded?(__FILE__)
+    cmd_panel = UI::Command.new('360 Tour Builder') { App.show_panel }
+    cmd_panel.tooltip = '360 Tour Builder'
+    cmd_panel.status_bar_text = 'Open the 360 Tour Builder panel.'
+    icon = File.join(PLUGIN_DIR, 'ui', 'icon.svg')
+    if File.exist?(icon) && Sketchup.version.to_i >= 16
+      cmd_panel.small_icon = icon
+      cmd_panel.large_icon = icon
+    end
+
+    cmd_point = UI::Command.new('Place 360 Point') do
+      Sketchup.active_model.select_tool(PointTool.new(proc { App.send_list }))
+    end
+    cmd_point.tooltip = 'Place 360 Point'
+    cmd_point.status_bar_text = 'Click a floor spot to add a 360 point and scene.'
+    pin = File.join(PLUGIN_DIR, 'ui', 'point.svg')
+    if File.exist?(pin)
+      cmd_point.small_icon = pin
+      cmd_point.large_icon = pin
+    end
+
+    menu = UI.menu('Extensions').add_submenu('360 Tour Builder')
+    menu.add_item(cmd_panel)
+    menu.add_item(cmd_point)
+    menu.add_separator
+    menu.add_item('Check for updates') { Updater.check(false) }
+
+    tb = UI::Toolbar.new('360 Tour Builder')
+    tb.add_item(cmd_panel)
+    tb.add_item(cmd_point)
+    tb.restore
+    file_loaded(__FILE__)
+  end
+end

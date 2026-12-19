@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>360 Tour Builder</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; color: #222; background: #f4f5f7; }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #1f2a36; color: #fff; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 12px 0 0; font-weight: 600; }
+  header label { opacity: .85; }
+  header input, header select { padding: 3px 5px; border-radius: 4px; border: 1px solid #889; width: 80px; }
+  button { padding: 5px 10px; border: 1px solid #b8bec8; background: #fff; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #eef3ff; }
+  button.primary { background: #1f7a3f; color: #fff; border-color: #1f7a3f; }
+  button.primary:hover { background: #18632f; }
+  button:disabled { opacity: .5; cursor: default; }
+  header button { border-color: #556; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #left { width: 48%; display: flex; flex-direction: column; border-right: 1px solid #d5d9e0; min-width: 380px; }
+  #right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .bar { display: flex; gap: 6px; padding: 8px 10px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #e1e4ea; background: #fff; }
+  #tips { padding: 8px 12px; background: #fffbe6; border-bottom: 1px solid #f0e2a8; font-size: 12px; line-height: 1.45; }
+  #tips b { color: #6b5300; }
+  #list { flex: 1; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { position: sticky; top: 0; background: #eef0f4; text-align: left; font-weight: 600; padding: 6px; font-size: 12px; z-index: 1; }
+  td { padding: 6px; border-bottom: 1px solid #eceef2; vertical-align: top; }
+  tr.floorrow td { background: #e7ecf5; font-weight: 600; color: #34465e; }
+  tr.scene:hover td { background: #f7f9fd; }
+  .warn { color: #b55d00; font-size: 11.5px; margin-top: 2px; }
+  .ok { color: #1f7a3f; font-size: 11.5px; }
+  .tag { display: inline-block; font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: #dff3e6; color: #1f7a3f; margin-left: 4px; }
+  .scene-name { cursor: pointer; text-decoration: underline dotted; }
+  #viewerWrap { position: relative; flex: 1; background: #111; min-height: 240px; }
+  #viewer { width: 100%; height: 100%; display: block; cursor: grab; }
+  #viewer:active { cursor: grabbing; }
+  #viewerMsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #aab; text-align: center; padding: 20px; pointer-events: none; }
+  #viewerTitle { position: absolute; left: 10px; top: 8px; color: #fff; background: rgba(0,0,0,.45); padding: 3px 8px; border-radius: 4px; font-size: 12px; }
+  #thumbs { display: flex; gap: 8px; padding: 8px; overflow-x: auto; background: #fff; border-top: 1px solid #e1e4ea; min-height: 92px; }
+  .thumb { flex: 0 0 auto; width: 150px; cursor: pointer; border: 2px solid transparent; border-radius: 4px; padding: 2px; font-size: 11px; }
+  .thumb.active { border-color: #1f7a3f; }
+  .thumb img { width: 100%; height: 60px; object-fit: cover; display: block; border-radius: 2px; }
+  #status { padding: 6px 12px; background: #fff; border-top: 1px solid #e1e4ea; font-size: 12px; min-height: 28px; }
+  progress { width: 160px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>360 Tour Builder <span id="ver" style="font-weight:400;opacity:.6;font-size:12px"></span></h1>
+    <label>Eye height</label>
+    <input id="eye" title="For example 1.6m or 5'3&quot;">
+    <button id="eyeApply">Apply</button>
+    <label>360 size</label>
+    <select id="width">
+      <option value="2048">2048 x 1024 (fast)</option>
+      <option value="4096">4096 x 2048 (recommended)</option>
+      <option value="8192">8192 x 4096 (very sharp, slow)</option>
+    </select>
+    <label>Lighting</label>
+    <select id="lighting" style="width:auto">
+      <option value="even">Even, soft (recommended)</option>
+      <option value="model">Model's own light/dark</option>
+    </select>
+    <span style="flex:1"></span>
+    <button id="place">+ Place 360 point</button>
+    <button id="refresh">Refresh list</button>
+    <button id="update" title="Get the newest version from GitHub">&#8635; Update</button>
+  </header>
+  <main>
+    <section id="left">
+      <div id="tips">
+        <b>How to place points:</b> one point in the middle of each small room (bathroom, store), 2&ndash;3 points in large rooms,
+        one at each doorway you want people to "walk" through. Keep points 0.5 m+ away from walls and furniture.
+        Scenes made for still images often sit in a corner; for 360 use <b>+ Place 360 point</b> in the room centre instead.
+      </div>
+      <div class="bar">
+        <button id="all">Tick all</button>
+        <button id="none">Untick all</button>
+        <button id="only360" title="Tick only the points made with Place 360 point">Only 360 points</button>
+        <button id="onePerRoom" title="Tick one scene per room">One per room</button>
+        <span style="flex:1"></span>
+        <button id="fix">Fix ticked</button>
+        <button id="create" class="primary">Create 360s</button>
+      </div>
+      <div id="list"><p style="padding:12px">Loading scenes&hellip;</p></div>
+    </section>
+    <section id="right">
+      <div id="viewerWrap">
+        <canvas id="viewer"></canvas>
+        <div id="viewerMsg">Your 360 previews will appear here.<br>Drag to look around, scroll to zoom.</div>
+        <div id="viewerTitle" style="display:none"></div>
+      </div>
+      <div id="thumbs"></div>
+      <div class="bar">
+        <span id="count">0 panoramas ready</span>
+        <span style="flex:1"></span>
+        <button id="save" class="primary" disabled>Save all to folder&hellip;</button>
+        <button id="tour" disabled>Open client tour</button>
+        <button id="open" disabled>Open folder</button>
+      </div>
+    </section>
+  </main>
+  <div id="status">Ready.</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var su = window.sketchup || {};
+  function call(name) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    if (su[name]) { su[name].apply(su, args); } else { console.log('sketchup.' + name, args); }
+  }
+  function status(html) { $('status').innerHTML = html; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  var scenes = [];
+  var checked = {};
+  var panos = [];        // { name, room, floor, floorLabel, position, heading, dataUrl, thumb }
+  var capturing = false;
+
+  // ---------------- scene list ----------------
+  function render() {
+    if (!scenes.length) {
+      $('list').innerHTML = '<p style="padding:12px">No scenes yet. Use <b>+ Place 360 point</b> to add points, or add scenes in SketchUp.</p>';
+      return;
+    }
+    var floors = {};
+    scenes.forEach(function (s) { (floors[s.floor] = floors[s.floor] || []).push(s); });
+    var h = '<table><tr><th></th><th>Scene</th><th>Room</th><th>Eye height</th><th>Nearest wall</th></tr>';
+    Object.keys(floors).sort(function (a, b) { return a - b; }).forEach(function (f) {
+      h += '<tr class="floorrow"><td colspan="5">' + esc(floors[f][0].floorLabel) + '</td></tr>';
+      floors[f].forEach(function (s) {
+        var i = scenes.indexOf(s);
+        h += '<tr class="scene"><td><input type="checkbox" data-i="' + i + '"' + (checked[s.name] ? ' checked' : '') + '></td>';
+        h += '<td><span class="scene-name" data-go="' + i + '" title="Show this scene in SketchUp">' + esc(s.name) + '</span>' +
+             (s.pluginPoint ? '<span class="tag">360 point</span>' : '');
+        if (s.warnings.length) {
+          s.warnings.forEach(function (w) { h += '<div class="warn">&#9888; ' + esc(w) + '</div>'; });
+        } else {
+          h += '<div class="ok">&#10003; Ready for 360</div>';
+        }
+        h += '</td><td>' + esc(s.room) + '</td><td>' + esc(s.height) + '</td><td>' + esc(s.clearance) + '</td></tr>';
+      });
+    });
+    h += '</table>';
+    $('list').innerHTML = h;
+    Array.prototype.forEach.call($('list').querySelectorAll('input[type=checkbox]'), function (cb) {
+      cb.onchange = function () { checked[scenes[+cb.getAttribute('data-i')].name] = cb.checked; };
+    });
+    Array.prototype.forEach.call($('list').querySelectorAll('[data-go]'), function (el) {
+      el.onclick = function () { call('goToScene', scenes[+el.getAttribute('data-go')].name); };
+    });
+  }
+
+  function tickedNames() { return scenes.filter(function (s) { return checked[s.name]; }).map(function (s) { return s.name; }); }
+
+  $('all').onclick = function () { scenes.forEach(function (s) { checked[s.name] = true; }); render(); };
+  $('none').onclick = function () { checked = {}; render(); };
+  $('only360').onclick = function () { checked = {}; scenes.forEach(function (s) { if (s.pluginPoint) checked[s.name] = true; }); render(); };
+  $('onePerRoom').onclick = function () {
+    checked = {};
+    var seen = {};
+    // Prefer 360 points, then scenes without warnings.
+    var sorted = scenes.slice().sort(function (a, b) {
+      return (b.pluginPoint - a.pluginPoint) || (a.warnings.length - b.warnings.length);
+    });
+    sorted.forEach(function (s) {
+      var key = s.floor + '|' + s.room.toLowerCase();
+      if (!seen[key]) { seen[key] = true; checked[s.name] = true; }
+    });
+    render();
+  };
+  $('place').onclick = function () { call('placePoint'); status('Click the floor in SketchUp to place a 360 point (see the hint at the bottom of the SketchUp window).'); };
+  $('refresh').onclick = function () { call('refresh'); };
+  $('update').onclick = function () { call('checkUpdates'); };
+  $('eyeApply').onclick = function () { call('setEyeHeight', $('eye').value); };
+  $('width').onchange = function () { call('setWidth', +$('width').value); };
+  $('fix').onclick = function () {
+    var n = tickedNames();
+    if (!n.length) { status('Tick the scenes to fix first.'); return; }
+    call('fixScenes', n); status('Fixed scenes can be undone with Edit &gt; Undo in SketchUp.');
+  };
+  $('create').onclick = function () {
+    if (capturing) { call('cancelCapture'); return; }
+    var n = tickedNames();
+    if (!n.length) { status('Tick at least one scene first.'); return; }
+    call('create360', n);
+  };
+
+  // ---------------- stitching (cube faces -> equirectangular) ----------------
+  function loadImage(src) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () { res(im); };
+      im.onerror = function () { rej(new Error('image failed to load')); };
+      im.src = src;
+    });
+  }
+
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+  function stitch(p) {
+    var N = p.faceSize, W = p.width, H = W / 2;
+    return Promise.all(p.faces.map(function (f) { return loadImage(f.data); })).then(function (imgs) {
+      var c = document.createElement('canvas'); c.width = N; c.height = N;
+      var cx = c.getContext('2d');
+      var pix = imgs.map(function (im) {
+        cx.clearRect(0, 0, N, N);
+        cx.drawImage(im, 0, 0, N, N);
+        return cx.getImageData(0, 0, N, N).data;
+      });
+      var F = p.faces.map(function (f) { return f.forward; });
+      var U = p.faces.map(function (f) { return f.up; });
+      var R = p.faces.map(function (f) { return f.right; });
+      var f0 = p.faces[0].forward, r0 = p.faces[1].forward, Z = [0, 0, 1];
+      var out = document.createElement('canvas'); out.width = W; out.height = H;
+      var ox = out.getContext('2d');
+      var img = ox.createImageData(W, H);
+      var od = img.data;
+      var cosLon = new Float32Array(W), sinLon = new Float32Array(W);
+      for (var x = 0; x < W; x++) { var lon = (x + 0.5) / W * 2 * Math.PI - Math.PI; cosLon[x] = Math.cos(lon); sinLon[x] = Math.sin(lon); }
+
+      return new Promise(function (resolve) {
+        var y = 0, rowsPerTick = Math.max(16, Math.round(400000 / W));
+        function step() {
+          var yEnd = Math.min(H, y + rowsPerTick);
+          var d = [0, 0, 0];
+          for (; y < yEnd; y++) {
+            var lat = Math.PI / 2 - (y + 0.5) / H * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
+            for (var x2 = 0; x2 < W; x2++) {
+              var a = cl * cosLon[x2], b = cl * sinLon[x2];
+              d[0] = f0[0] * a + r0[0] * b + Z[0] * sl;
+              d[1] = f0[1] * a + r0[1] * b + Z[1] * sl;
+              d[2] = f0[2] * a + r0[2] * b + Z[2] * sl;
+              var k = 0, best = -2;
+              for (var j = 0; j < 6; j++) { var t = dot(d, F[j]); if (t > best) { best = t; k = j; } }
+              var u = dot(d, R[k]) / best, v = dot(d, U[k]) / best;
+              var px = (u + 1) * 0.5 * N - 0.5, py = (1 - v) * 0.5 * N - 0.5;
+              if (px < 0) px = 0; if (py < 0) py = 0; if (px > N - 1) px = N - 1; if (py > N - 1) py = N - 1;
+              var x0 = px | 0, y0 = py | 0, x1 = Math.min(x0 + 1, N - 1), y1 = Math.min(y0 + 1, N - 1);
+              var fx = px - x0, fy = py - y0, src = pix[k];
+              var i00 = (y0 * N + x0) * 4, i10 = (y0 * N + x1) * 4, i01 = (y1 * N + x0) * 4, i11 = (y1 * N + x1) * 4;
+              var o = (y * W + x2) * 4;
+              for (var ch = 0; ch < 3; ch++) {
+                var top = src[i00 + ch] + (src[i10 + ch] - src[i00 + ch]) * fx;
+                var bot = src[i01 + ch] + (src[i11 + ch] - src[i01 + ch]) * fx;
+                od[o + ch] = top + (bot - top) * fy;
+              }
+              od[o + 3] = 255;
+            }
+          }
+          status('Stitching <b>' + esc(p.name) + '</b>&hellip; ' + Math.round(y / H * 100) + '%');
+          if (y < H) { setTimeout(step, 0); } else {
+            ox.putImageData(img, 0, 0);
+            var t = document.createElement('canvas'); t.width = 300; t.height = 150;
+            t.getContext('2d').drawImage(out, 0, 0, 300, 150);
+            resolve({ dataUrl: out.toDataURL('image/jpeg', 0.92), thumb: t.toDataURL('image/jpeg', 0.8) });
+          }
+        }
+        step();
+      });
+    });
+  }
+
+  // ---------------- viewer (WebGL) ----------------
+  var gl, prog, tex, view = { yaw: 0, pitch: 0, fov: 75 }, current = -1, maxTex = 4096;
+  function initGL() {
+    var cv = $('viewer');
+    gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+    if (!gl) { $('viewerMsg').textContent = 'Preview needs WebGL, which is not available here. The 360 images can still be saved.'; return; }
+    maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    var vs = 'attribute vec2 p; varying vec2 q; void main(){ q=p; gl_Position=vec4(p,0.0,1.0); }';
+    var fs = 'precision highp float; varying vec2 q; uniform sampler2D t; uniform float yaw,pitch,th,asp;' +
+      'void main(){ vec3 d=normalize(vec3(q.x*th*asp,q.y*th,1.0));' +
+      'float cp=cos(pitch), sp=sin(pitch); d=vec3(d.x, d.y*cp+d.z*sp, -d.y*sp+d.z*cp);' +
+      'float cy=cos(yaw), sy=sin(yaw); d=vec3(d.x*cy+d.z*sy, d.y, -d.x*sy+d.z*cy);' +
+      'float lon=atan(d.x,d.z); float lat=asin(clamp(d.y,-1.0,1.0));' +
+      'gl_FragColor=texture2D(t, vec2(lon/6.2831853+0.5, 0.5-lat/3.1415927)); }';
+    function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    var b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(prog, 'p');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    tex = gl.createTexture();
+
+    var drag = null;
+    cv.addEventListener('mousedown', function (e) { drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }; });
+    window.addEventListener('mouseup', function () { drag = null; });
+    window.addEventListener('mousemove', function (e) {
+      if (!drag) return;
+      var k = view.fov / cv.clientHeight * Math.PI / 180;
+      view.yaw = drag.yaw - (e.clientX - drag.x) * k;
+      view.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch + (e.clientY - drag.y) * k));
+      draw();
+    });
+    cv.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      view.fov = Math.max(25, Math.min(110, view.fov + (e.deltaY > 0 ? 4 : -4)));
+      draw();
+    }, { passive: false });
+    window.addEventListener('resize', draw);
+  }
+
+  function draw() {
+    if (!gl || current < 0) return;
+    var cv = $('viewer');
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.uniform1f(gl.getUniformLocation(prog, 'yaw'), view.yaw);
+    gl.uniform1f(gl.getUniformLocation(prog, 'pitch'), view.pitch);
+    gl.uniform1f(gl.getUniformLocation(prog, 'th'), Math.tan(view.fov * Math.PI / 360));
+    gl.uniform1f(gl.getUniformLocation(prog, 'asp'), w / Math.max(1, h));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  function show(i) {
+    current = i;
+    var p = panos[i];
+    Array.prototype.forEach.call(document.querySelectorAll('.thumb'), function (el, j) { el.classList.toggle('active', j === i); });
+    $('viewerTitle').style.display = '';
+    $('viewerTitle').textContent = p.floorLabel + ' \u2013 ' + p.room + ' (' + p.name + ')';
+    if (!gl) return;
+    loadImage(p.dataUrl).then(function (im) {
+      var src = im;
+      if (im.width > maxTex) {
+        var c = document.createElement('canvas'); c.width = maxTex; c.height = maxTex / 2;
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); src = c;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      $('viewerMsg').style.display = 'none';
+      view.yaw = 0; view.pitch = 0; view.fov = 75;
+      draw();
+    });
+  }
+
+  function renderThumbs() {
+    $('thumbs').innerHTML = panos.map(function (p, i) {
+      return '<div class="thumb" data-i="' + i + '"><img src="' + p.thumb + '"><div>' + esc(p.room) + '</div><div style="color:#778">' + esc(p.floorLabel) + '</div></div>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('.thumb'), function (el) {
+      el.onclick = function () { show(+el.getAttribute('data-i')); };
+    });
+    $('count').textContent = panos.length + ' panorama' + (panos.length === 1 ? '' : 's') + ' ready';
+    $('save').disabled = !panos.length || capturing;
+  }
+
+  // ---------------- saving ----------------
+  function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'point'; }
+
+  $('save').onclick = function () { call('chooseFolder'); };
+  $('open').onclick = function () { call('openFolder'); };
+  $('tour').onclick = function () { call('openTour'); };
+  $('lighting').onchange = function () { call('setLighting', $('lighting').value); };
+
+  var saveQueue = [], savedCount = 0;
+  function sendFile(file, dataUrl) {
+    var CH = 1000000, total = Math.ceil(dataUrl.length / CH);
+    for (var i = 0; i < total; i++) call('saveChunk', file, i, total, dataUrl.substr(i * CH, CH));
+  }
+
+  // ---------------- API used by Ruby ----------------
+  window.SU360 = {
+    setVersion: function (d) { $('ver').textContent = 'v' + d.version; },
+    updateStatus: function (d) { status(esc(d.text)); },
+    setList: function (d) {
+      scenes = d.scenes;
+      var names = {};
+      scenes.forEach(function (s) { names[s.name] = true; });
+      Object.keys(checked).forEach(function (k) { if (!names[k]) delete checked[k]; });
+      if (document.activeElement !== $('eye')) $('eye').value = d.eyeHeight;
+      $('width').value = String(d.width);
+      $('lighting').value = d.lighting || 'even';
+      render();
+    },
+    captureStarted: function (d) {
+      capturing = true;
+      $('create').textContent = 'Stop';
+      $('save').disabled = true;
+      status('Starting ' + d.total + ' panorama(s)&hellip;');
+    },
+    progress: function (d) {
+      status('Capturing <b>' + esc(d.name) + '</b> (' + (d.done + 1) + ' of ' + d.total + ') <progress max="' + d.total + '" value="' + d.done + '"></progress>');
+    },
+    receiveFaces: function (p) {
+      stitch(p).then(function (r) {
+        panos = panos.filter(function (x) { return x.name !== p.name; });
+        panos.push({ name: p.name, room: p.room, floor: p.floor, floorLabel: p.floorLabel, position: p.position,
+                     floorZ: p.floorZ, heading: p.heading, width: p.width, dataUrl: r.dataUrl, thumb: r.thumb });
+        renderThumbs();
+        show(panos.length - 1);
+        call('stitched', p.name);
+      }).catch(function (e) {
+        status('Could not stitch ' + esc(p.name) + ': ' + esc(e.message));
+        call('stitched', p.name);
+      });
+    },
+    captureError: function (d) { status('Problem with <b>' + esc(d.name) + '</b>: ' + esc(d.message)); },
+    captureDone: function () {
+      capturing = false;
+      $('create').textContent = 'Create 360s';
+      renderThumbs();
+      status('Done. Look around in the preview, then click <b>Save all to folder</b>.');
+    },
+    folderChosen: function (d) {
+      savedCount = 0;
+      var used = {};
+      saveQueue = panos.map(function (p) {
+        var base = slug(p.name), f = base, n = 2;
+        while (used[f]) { f = base + '-' + n++; }
+        used[f] = true;
+        p.file = f + '.jpg';
+        return p;
+      });
+      status('Saving to ' + esc(d.folder) + '&hellip;');
+      saveQueue.forEach(function (p) { sendFile(p.file, p.dataUrl); });
+    },
+    fileSaved: function () {
+      savedCount++;
+      status('Saved ' + savedCount + ' of ' + saveQueue.length + ' images&hellip;');
+      if (savedCount === saveQueue.length) {
+        var floors = {};
+        saveQueue.forEach(function (p) { floors[p.floor] = p.floorLabel; });
+        var tour = {
+          format: 'su360-tour', version: 1, created: new Date().toISOString(),
+          floors: Object.keys(floors).sort(function (a, b) { return a - b; }).map(function (k) { return { index: +k, label: floors[k] }; }),
+          points: saveQueue.map(function (p) {
+            return { id: slug(p.name), scene: p.name, room: p.room, floor: p.floor, image: p.file,
+                     position_m: p.position, floor_z_m: p.floorZ, heading: p.heading, width: p.width };
+          }),
+          links: []
+        };
+        call('saveTour', JSON.stringify(tour, null, 2));
+      }
+    },
+    allSaved: function (d) {
+      $('open').disabled = false;
+      $('tour').disabled = !d.html;
+      status('Saved in <b>' + esc(d.folder) + '</b>. Send your client the file <b>' + esc(String(d.html || '').split(/[\\/]/).pop()) + '</b>, or click Open client tour to try it.');
+    }
+  };
+
+  initGL();
+  call('ready');
+})();
+</script>
+</body>
+</html>

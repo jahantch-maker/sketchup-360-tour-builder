@@ -1,0 +1,6 @@
+{
+  "version": "0.3.0",
+  "rbz": "dist/su360_tour_builder.rbz",
+  "size": 30674,
+  "notes": "Update button: get new versions from GitHub with one click."
+}

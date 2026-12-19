@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>__TOUR_TITLE__</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #fff; }
+  #pano { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #pano:active { cursor: grabbing; }
+  .glass { background: rgba(20, 24, 30, .62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: 10px; }
+  #top { position: fixed; left: 12px; top: 12px; padding: 8px 14px; max-width: calc(100% - 90px); }
+  #top .t { font-size: 15px; font-weight: 600; }
+  #top .r { font-size: 13px; opacity: .85; margin-top: 2px; }
+  #menuBtn { position: fixed; right: 12px; top: 12px; width: 46px; height: 46px; border: 0; color: #fff; font-size: 22px; cursor: pointer; }
+  #panel { position: fixed; right: 12px; top: 66px; width: 250px; max-height: calc(100% - 140px); overflow: auto; padding: 10px; transition: transform .25s, opacity .25s; }
+  #panel.hidden { transform: translateX(120%); opacity: 0; pointer-events: none; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .tab { border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; border-radius: 16px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .tab.on { background: #fff; color: #111; }
+  .room { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #fff; padding: 9px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+  .room:hover { background: rgba(255,255,255,.12); }
+  .room.on { background: rgba(31,160,80,.85); }
+  #controls { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; }
+  #controls button { width: 44px; height: 40px; border: 0; background: transparent; color: #fff; font-size: 20px; cursor: pointer; border-radius: 7px; }
+  #controls button:hover { background: rgba(255,255,255,.14); }
+  #hint { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 20px; font-size: 14px; text-align: center; pointer-events: none; transition: opacity .6s; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 14px; display: none; padding: 10px 16px; }
+  #err { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: #ddd; }
+</style>
+</head>
+<body>
+<canvas id="pano"></canvas>
+<div id="top" class="glass"><div class="t" id="title"></div><div class="r" id="roomName"></div></div>
+<button id="menuBtn" class="glass" title="Rooms">&#9776;</button>
+<div id="panel" class="glass"><div class="tabs" id="tabs"></div><div id="rooms"></div></div>
+<div id="controls" class="glass">
+  <button id="prev" title="Previous room">&#8249;</button>
+  <button id="zin" title="Zoom in">+</button>
+  <button id="zout" title="Zoom out">&minus;</button>
+  <button id="auto" title="Auto rotate">&#10227;</button>
+  <button id="fs" title="Full screen">&#x26F6;</button>
+  <button id="next" title="Next room">&#8250;</button>
+</div>
+<div id="hint" class="glass">Drag to look around<br>Pinch or scroll to zoom &middot; &#9776; to change room</div>
+<div id="loading" class="glass">Loading&hellip;</div>
+<div id="err">This 360 view needs WebGL, which this browser does not support.</div>
+<script>
+var TOUR = __TOUR_DATA__;
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('pano');
+  var gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+  if (!gl) { $('err').style.display = 'flex'; return; }
+  var maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  var vs = 'attribute vec2 p; varying vec2 q; void main(){ q=p; gl_Position=vec4(p,0.0,1.0); }';
+  var fs = 'precision highp float; varying vec2 q; uniform sampler2D t; uniform float yaw,pitch,th,asp;' +
+    'void main(){ vec3 d=normalize(vec3(q.x*th*asp,q.y*th,1.0));' +
+    'float cp=cos(pitch), sp=sin(pitch); d=vec3(d.x, d.y*cp+d.z*sp, -d.y*sp+d.z*cp);' +
+    'float cy=cos(yaw), sy=sin(yaw); d=vec3(d.x*cy+d.z*sy, d.y, -d.x*sy+d.z*cy);' +
+    'float lon=atan(d.x,d.z); float lat=asin(clamp(d.y,-1.0,1.0));' +
+    'gl_FragColor=texture2D(t, vec2(lon/6.2831853+0.5, 0.5-lat/3.1415927)); }';
+  function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+  var prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  var U = { yaw: gl.getUniformLocation(prog, 'yaw'), pitch: gl.getUniformLocation(prog, 'pitch'),
+            th: gl.getUniformLocation(prog, 'th'), asp: gl.getUniformLocation(prog, 'asp') };
+  var tex = gl.createTexture();
+  var view = { yaw: 0, pitch: 0, fov: 80 }, loaded = false, auto = true, interacted = false;
+  var current = -1, floorShown = 0;
+
+  function resize() {
+    var r = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.round(cv.clientWidth * r), h = Math.round(cv.clientHeight * r);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  }
+  function draw() {
+    if (!loaded) return;
+    resize();
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.uniform1f(U.yaw, view.yaw); gl.uniform1f(U.pitch, view.pitch);
+    gl.uniform1f(U.th, Math.tan(view.fov * Math.PI / 360));
+    gl.uniform1f(U.asp, cv.width / Math.max(1, cv.height));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  var last = 0;
+  function loop(t) {
+    if (auto && loaded) { view.yaw += (t - last) * 0.00004 * Math.min(1, view.fov / 80) * 2; draw(); }
+    last = t; requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+  window.addEventListener('resize', draw);
+
+  function firstTouch() {
+    if (interacted) return;
+    interacted = true; auto = false; $('hint').style.opacity = 0;
+  }
+  function zoom(delta) { view.fov = Math.max(30, Math.min(110, view.fov + delta)); draw(); }
+
+  // Mouse and touch (pointer events) with pinch zoom
+  var pointers = {}, drag = null, pinch = null;
+  function count() { return Object.keys(pointers).length; }
+  cv.addEventListener('pointerdown', function (e) {
+    firstTouch(); cv.setPointerCapture(e.pointerId);
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (count() === 1) drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
+    if (count() === 2) {
+      var p = Object.keys(pointers).map(function (k) { return pointers[k]; });
+      pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null;
+    }
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!pointers[e.pointerId]) return;
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (pinch && count() >= 2) {
+      var p = Object.keys(pointers).map(function (k) { return pointers[k]; });
+      var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      view.fov = Math.max(30, Math.min(110, pinch.fov * pinch.d / Math.max(1, d))); draw();
+    } else if (drag) {
+      var k = view.fov / cv.clientHeight * Math.PI / 180;
+      view.yaw = drag.yaw - (e.clientX - drag.x) * k;
+      view.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch + (e.clientY - drag.y) * k));
+      draw();
+    }
+  });
+  function up(e) {
+    delete pointers[e.pointerId];
+    if (count() < 2) pinch = null;
+    if (count() === 1) { var k = Object.keys(pointers)[0]; drag = { x: pointers[k].x, y: pointers[k].y, yaw: view.yaw, pitch: view.pitch }; }
+    if (count() === 0) drag = null;
+  }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    var s = 0.08;
+    if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
+    else if (e.key === 'ArrowUp') view.pitch = Math.min(1.5, view.pitch + s);
+    else if (e.key === 'ArrowDown') view.pitch = Math.max(-1.5, view.pitch - s);
+    else if (e.key === '+' || e.key === '=') zoom(-5); else if (e.key === '-') zoom(5);
+    else return;
+    firstTouch(); draw();
+  });
+
+  // Rooms
+  var pts = TOUR.points;
+  var labels = {}, seen = {};
+  pts.forEach(function (p) { seen[p.floor + '|' + p.room] = (seen[p.floor + '|' + p.room] || 0) + 1; });
+  var idx = {};
+  pts.forEach(function (p, i) {
+    var key = p.floor + '|' + p.room;
+    idx[key] = (idx[key] || 0) + 1;
+    labels[i] = seen[key] > 1 ? p.room + ' (' + idx[key] + ')' : p.room;
+  });
+  function floorLabel(f) {
+    for (var i = 0; i < TOUR.floors.length; i++) if (TOUR.floors[i].index === f) return TOUR.floors[i].label;
+    return 'Floor ' + f;
+  }
+  function renderMenu() {
+    var floors = TOUR.floors.map(function (f) { return f.index; });
+    $('tabs').style.display = floors.length > 1 ? '' : 'none';
+    $('tabs').innerHTML = floors.map(function (f) {
+      return '<button class="tab' + (f === floorShown ? ' on' : '') + '" data-f="' + f + '">' + esc(floorLabel(f)) + '</button>';
+    }).join('');
+    $('rooms').innerHTML = pts.map(function (p, i) {
+      if (p.floor !== floorShown) return '';
+      return '<button class="room' + (i === current ? ' on' : '') + '" data-i="' + i + '">' + esc(labels[i]) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+      b.onclick = function () { floorShown = +b.getAttribute('data-f'); renderMenu(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.room'), function (b) {
+      b.onclick = function () { go(+b.getAttribute('data-i')); if (window.innerWidth < 700) $('panel').classList.add('hidden'); };
+    });
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  function go(i) {
+    if (i < 0 || i >= pts.length) return;
+    current = i; floorShown = pts[i].floor;
+    $('roomName').textContent = (TOUR.floors.length > 1 ? floorLabel(pts[i].floor) + ' \u00B7 ' : '') + labels[i];
+    renderMenu();
+    $('loading').style.display = 'block';
+    var im = new Image();
+    im.onload = function () {
+      var src = im;
+      if (im.width > maxTex) {
+        var c = document.createElement('canvas'); c.width = maxTex; c.height = maxTex / 2;
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); src = c;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      loaded = true; $('loading').style.display = 'none';
+      view.yaw = 0; view.pitch = 0; draw();
+    };
+    im.src = pts[i].img;
+  }
+
+  $('title').textContent = TOUR.title;
+  document.title = TOUR.title;
+  $('menuBtn').onclick = function () { $('panel').classList.toggle('hidden'); };
+  $('prev').onclick = function () { firstTouch(); go((current - 1 + pts.length) % pts.length); };
+  $('next').onclick = function () { firstTouch(); go((current + 1) % pts.length); };
+  $('zin').onclick = function () { firstTouch(); zoom(-8); };
+  $('zout').onclick = function () { firstTouch(); zoom(8); };
+  $('auto').onclick = function () { interacted = true; $('hint').style.opacity = 0; auto = !auto; };
+  $('fs').onclick = function () {
+    var d = document, el = d.documentElement;
+    if (!d.fullscreenElement && !d.webkitFullscreenElement) {
+      (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
+    } else {
+      (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d);
+    }
+  };
+  if (window.innerWidth < 700) $('panel').classList.add('hidden');
+  setTimeout(function () { if (!interacted) { $('hint').style.opacity = 0; } }, 6000);
+  go(0);
+})();
+</script>
+</body>
+</html>
