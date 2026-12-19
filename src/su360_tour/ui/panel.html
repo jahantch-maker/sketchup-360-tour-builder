@@ -94,10 +94,13 @@
         <div id="viewerTitle" style="display:none"></div>
       </div>
       <div id="thumbs"></div>
+      <div id="linkBox" style="display:none;padding:10px 12px;background:#fff;border-top:1px solid #e1e4ea;max-height:220px;overflow:auto;font-size:12px"></div>
       <div class="bar">
         <span id="count">0 panoramas ready</span>
+        <input id="pass" type="text" placeholder="Tour password (optional)" title="Leave empty for an open tour. With a password, the client must type it to open the tour." style="width:170px;padding:4px 6px;border:1px solid #b8bec8;border-radius:4px">
         <span style="flex:1"></span>
         <button id="save" class="primary" disabled>Save all to folder&hellip;</button>
+        <button id="links" title="See and edit the arrows between points">Arrows&hellip;</button>
         <button id="tour" disabled>Open client tour</button>
         <button id="open" disabled>Open folder</button>
       </div>
@@ -368,18 +371,66 @@
 
   $('save').onclick = function () { call('chooseFolder'); };
   $('open').onclick = function () { call('openFolder'); };
+  function panoNames() { return panos.map(function (p) { return p.name; }); }
   $('tour').onclick = function () {
     if (!panos.length) return;
-    var floors = {};
-    panos.forEach(function (p) { floors[p.floor] = p.floorLabel; });
-    var tour = {
-      floors: Object.keys(floors).sort(function (a, b) { return a - b; }).map(function (k) { return { index: +k, label: floors[k] }; }),
-      points: panos.map(function (p) { return { id: slug(p.name), room: p.room, floor: p.floor, scene: p.name, heading: p.heading, img: p.dataUrl }; })
-    };
-    var s = JSON.stringify(tour), CH = 1000000, total = Math.ceil(s.length / CH);
-    status('Making the client tour&hellip;');
-    for (var i = 0; i < total; i++) call('tourChunk', i, total, s.substr(i * CH, CH));
+    status('Preparing arrows and floor plans&hellip;');
+    call('buildTourMeta', panoNames(), 'open');
   };
+  $('links').onclick = function () {
+    if ($('linkBox').style.display === 'block') { $('linkBox').style.display = 'none'; return; }
+    call('computeLinks', panoNames());
+  };
+  function sendTour(meta) {
+    var byName = {};
+    panos.forEach(function (p) { byName[p.name] = p; });
+    var ids = {};
+    var tour = {
+      format: 'su360-tour', version: 2, created: new Date().toISOString(),
+      floors: meta.floors,
+      points: meta.points.map(function (m) {
+        var base = slug(m.name), id = base, n = 2;
+        while (ids[id]) { id = base + '-' + n++; }
+        ids[id] = true; m.id = id;
+        var p = byName[m.name] || {};
+        return { id: id, scene: m.name, room: m.room, floor: m.floor, pos: m.pos, eyeHeight: m.eyeHeight,
+                 heading: m.heading, uv: m.uv, image: p.file || null, img: p.dataUrl };
+      }),
+      links: []
+    };
+    var idOf = {};
+    meta.points.forEach(function (m) { idOf[m.name] = m.id; });
+    tour.links = meta.links.filter(function (l) { return idOf[l.a] && idOf[l.b]; })
+      .map(function (l) { return { a: idOf[l.a], b: idOf[l.b], type: l.type }; });
+    var s = JSON.stringify(tour), CH = 1000000, total = Math.ceil(s.length / CH);
+    status('Writing the client tour&hellip;');
+    for (var i = 0; i < total; i++) call('tourChunk', i, total, s.substr(i * CH, CH), meta.mode);
+  }
+  var linkTypes = { sight: 'can see each other', near: 'nearest (through a wall)', stairs: 'stairs', manual: 'added by you' };
+  function renderLinks(d) {
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center"><b>Arrows between points</b>' +
+            '<button id="linkClose">Close</button></div>' +
+            '<div style="color:#667;margin:4px 0 8px">Untick to remove an arrow. Changes are saved in the model.</div>';
+    if (!d.links.length) h += '<div>No links yet (needs 2 or more points).</div>';
+    d.links.forEach(function (l, i) {
+      h += '<label style="display:block;padding:3px 0"><input type="checkbox" data-l="' + i + '"' + (l.removed ? '' : ' checked') + '> ' +
+           esc(l.a) + ' &harr; ' + esc(l.b) + ' <span style="color:#889">(' + esc(linkTypes[l.type] || l.type) + ')</span></label>';
+    });
+    var opts = d.names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('');
+    h += '<div style="margin-top:8px">Add arrow: <select id="la">' + opts + '</select> &harr; <select id="lb">' + opts + '</select> <button id="ladd">Add</button></div>';
+    $('linkBox').innerHTML = h;
+    $('linkBox').style.display = 'block';
+    $('linkClose').onclick = function () { $('linkBox').style.display = 'none'; };
+    Array.prototype.forEach.call($('linkBox').querySelectorAll('input[data-l]'), function (cb) {
+      cb.onchange = function () { var l = d.links[+cb.getAttribute('data-l')]; call('setLink', l.a, l.b, cb.checked); };
+    });
+    $('ladd').onclick = function () {
+      var a = $('la').value, b = $('lb').value;
+      if (a && b && a !== b) call('setLink', a, b, true);
+    };
+  }
+
+  $('pass').onchange = function () { call('setPassword', $('pass').value.trim()); };
   $('lighting').onchange = function () { call('setLighting', $('lighting').value); };
 
   var saveQueue = [], savedCount = 0;
@@ -400,6 +451,7 @@
       if (document.activeElement !== $('eye')) $('eye').value = d.eyeHeight;
       $('width').value = String(d.width);
       $('lighting').value = d.lighting || 'even';
+      if (document.activeElement !== $('pass')) $('pass').value = d.password || '';
       render();
     },
     captureStarted: function (d) {
@@ -448,20 +500,12 @@
       savedCount++;
       status('Saved ' + savedCount + ' of ' + saveQueue.length + ' images&hellip;');
       if (savedCount === saveQueue.length) {
-        var floors = {};
-        saveQueue.forEach(function (p) { floors[p.floor] = p.floorLabel; });
-        var tour = {
-          format: 'su360-tour', version: 1, created: new Date().toISOString(),
-          floors: Object.keys(floors).sort(function (a, b) { return a - b; }).map(function (k) { return { index: +k, label: floors[k] }; }),
-          points: saveQueue.map(function (p) {
-            return { id: slug(p.name), scene: p.name, room: p.room, floor: p.floor, image: p.file,
-                     position_m: p.position, floor_z_m: p.floorZ, heading: p.heading, width: p.width };
-          }),
-          links: []
-        };
-        call('saveTour', JSON.stringify(tour, null, 2));
+        status('Images saved. Preparing arrows and floor plans&hellip;');
+        call('buildTourMeta', panoNames(), 'save');
       }
     },
+    tourMeta: function (meta) { sendTour(meta); },
+    setLinks: function (d) { renderLinks(d); },
     tourOpened: function (d) {
       $('open').disabled = false;
       status('Client tour opened and kept at <b>' + esc(d.html) + '</b>. Send this file to your client.');

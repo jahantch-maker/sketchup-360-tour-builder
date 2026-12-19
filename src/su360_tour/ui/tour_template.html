@@ -9,222 +9,357 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #fff; }
   #pano { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
   #pano:active { cursor: grabbing; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .25s; }
   .glass { background: rgba(20, 24, 30, .62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: 10px; }
   #top { position: fixed; left: 12px; top: 12px; padding: 8px 14px; max-width: calc(100% - 90px); }
   #top .t { font-size: 15px; font-weight: 600; }
   #top .r { font-size: 13px; opacity: .85; margin-top: 2px; }
   #menuBtn { position: fixed; right: 12px; top: 12px; width: 46px; height: 46px; border: 0; color: #fff; font-size: 22px; cursor: pointer; }
-  #panel { position: fixed; right: 12px; top: 66px; width: 250px; max-height: calc(100% - 140px); overflow: auto; padding: 10px; transition: transform .25s, opacity .25s; }
+  #panel { position: fixed; right: 12px; top: 66px; width: 300px; max-height: calc(100% - 140px); overflow: auto; padding: 10px; transition: transform .25s, opacity .25s; }
   #panel.hidden { transform: translateX(120%); opacity: 0; pointer-events: none; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .tab { border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; border-radius: 16px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
   .tab.on { background: #fff; color: #111; }
-  .room { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #fff; padding: 9px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+  #plan { position: relative; width: 100%; margin-bottom: 8px; border-radius: 6px; overflow: hidden; background: #fff; }
+  #plan img { width: 100%; display: block; }
+  .dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #1f9a50; border: 2px solid #fff; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .dot.on { background: #ff6a00; z-index: 2; }
+  .cone { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; pointer-events: none; z-index: 1; }
+  .room { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #fff; padding: 8px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; }
   .room:hover { background: rgba(255,255,255,.12); }
   .room.on { background: rgba(31,160,80,.85); }
+  #arrows { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .arrow { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .arrow .hit { position: absolute; left: -42px; top: -42px; width: 84px; height: 84px; pointer-events: auto; cursor: pointer; display: flex; align-items: center; justify-content: center; perspective: 300px; }
+  .arrow .chev { width: 58px; height: 58px; transform-style: preserve-3d; transition: transform .1s; }
+  .arrow .chev svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .arrow:hover .chev svg path { fill: #fff; }
+  .arrow .lab { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; padding: 3px 8px; border-radius: 10px; background: rgba(0,0,0,.55); pointer-events: none; }
   #controls { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; }
   #controls button { width: 44px; height: 40px; border: 0; background: transparent; color: #fff; font-size: 20px; cursor: pointer; border-radius: 7px; }
   #controls button:hover { background: rgba(255,255,255,.14); }
   #hint { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 20px; font-size: 14px; text-align: center; pointer-events: none; transition: opacity .6s; }
-  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 14px; display: none; padding: 10px 16px; }
   #err { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: #ddd; }
+  #lock { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #15191f; }
+  #lock form { width: 300px; padding: 24px; text-align: center; }
+  #lock input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #556; background: #0f1216; color: #fff; font-size: 15px; margin: 12px 0; }
+  #lock button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #1f9a50; color: #fff; font-size: 15px; cursor: pointer; }
+  #lockMsg { color: #ff8a80; min-height: 18px; font-size: 13px; margin-top: 8px; }
 </style>
 </head>
 <body>
 <canvas id="pano"></canvas>
+<div id="arrows"></div>
+<div id="fade"></div>
 <div id="top" class="glass"><div class="t" id="title"></div><div class="r" id="roomName"></div></div>
-<button id="menuBtn" class="glass" title="Rooms">&#9776;</button>
-<div id="panel" class="glass"><div class="tabs" id="tabs"></div><div id="rooms"></div></div>
+<button id="menuBtn" class="glass" title="Floor plan and rooms">&#9776;</button>
+<div id="panel" class="glass"><div class="tabs" id="tabs"></div><div id="plan"></div><div id="rooms"></div></div>
 <div id="controls" class="glass">
-  <button id="prev" title="Previous room">&#8249;</button>
   <button id="zin" title="Zoom in">+</button>
   <button id="zout" title="Zoom out">&minus;</button>
   <button id="auto" title="Auto rotate">&#10227;</button>
   <button id="fs" title="Full screen">&#x26F6;</button>
-  <button id="next" title="Next room">&#8250;</button>
 </div>
-<div id="hint" class="glass">Drag to look around<br>Pinch or scroll to zoom &middot; &#9776; to change room</div>
-<div id="loading" class="glass">Loading&hellip;</div>
+<div id="hint" class="glass">Drag to look around &middot; Pinch or scroll to zoom<br>Tap the arrows to walk, or &#9776; for the floor plan</div>
 <div id="err">This 360 view needs WebGL, which this browser does not support.</div>
+<div id="lock"><form id="lockForm" class="glass">
+  <div style="font-size:17px;font-weight:600" id="lockTitle"></div>
+  <div style="font-size:13px;opacity:.8;margin-top:6px">This tour is private. Enter the password you received.</div>
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button type="submit">Open tour</button>
+  <div id="lockMsg"></div>
+</form></div>
 <script>
 var TOUR = __TOUR_DATA__;
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var cv = $('pano');
-  var gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
-  if (!gl) { $('err').style.display = 'flex'; return; }
-  var maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  var vs = 'attribute vec2 p; varying vec2 q; void main(){ q=p; gl_Position=vec4(p,0.0,1.0); }';
-  var fs = 'precision highp float; varying vec2 q; uniform sampler2D t; uniform float yaw,pitch,th,asp;' +
-    'void main(){ vec3 d=normalize(vec3(q.x*th*asp,q.y*th,1.0));' +
-    'float cp=cos(pitch), sp=sin(pitch); d=vec3(d.x, d.y*cp+d.z*sp, -d.y*sp+d.z*cp);' +
-    'float cy=cos(yaw), sy=sin(yaw); d=vec3(d.x*cy+d.z*sy, d.y, -d.x*sy+d.z*cy);' +
-    'float lon=atan(d.x,d.z); float lat=asin(clamp(d.y,-1.0,1.0));' +
-    'gl_FragColor=texture2D(t, vec2(lon/6.2831853+0.5, 0.5-lat/3.1415927)); }';
-  function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
-  var prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(prog); gl.useProgram(prog);
-  var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  var U = { yaw: gl.getUniformLocation(prog, 'yaw'), pitch: gl.getUniformLocation(prog, 'pitch'),
-            th: gl.getUniformLocation(prog, 'th'), asp: gl.getUniformLocation(prog, 'asp') };
-  var tex = gl.createTexture();
-  var view = { yaw: 0, pitch: 0, fov: 80 }, loaded = false, auto = true, interacted = false;
-  var current = -1, floorShown = 0;
-
-  function resize() {
-    var r = Math.min(window.devicePixelRatio || 1, 2);
-    var w = Math.round(cv.clientWidth * r), h = Math.round(cv.clientHeight * r);
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  }
-  function draw() {
-    if (!loaded) return;
-    resize();
-    gl.viewport(0, 0, cv.width, cv.height);
-    gl.uniform1f(U.yaw, view.yaw); gl.uniform1f(U.pitch, view.pitch);
-    gl.uniform1f(U.th, Math.tan(view.fov * Math.PI / 360));
-    gl.uniform1f(U.asp, cv.width / Math.max(1, cv.height));
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-  var last = 0;
-  function loop(t) {
-    if (auto && loaded) { view.yaw += (t - last) * 0.00004 * Math.min(1, view.fov / 80) * 2; draw(); }
-    last = t; requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop);
-  window.addEventListener('resize', draw);
-
-  function firstTouch() {
-    if (interacted) return;
-    interacted = true; auto = false; $('hint').style.opacity = 0;
-  }
-  function zoom(delta) { view.fov = Math.max(30, Math.min(110, view.fov + delta)); draw(); }
-
-  // Mouse and touch (pointer events) with pinch zoom
-  var pointers = {}, drag = null, pinch = null;
-  function count() { return Object.keys(pointers).length; }
-  cv.addEventListener('pointerdown', function (e) {
-    firstTouch(); cv.setPointerCapture(e.pointerId);
-    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-    if (count() === 1) drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
-    if (count() === 2) {
-      var p = Object.keys(pointers).map(function (k) { return pointers[k]; });
-      pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null;
-    }
-  });
-  cv.addEventListener('pointermove', function (e) {
-    if (!pointers[e.pointerId]) return;
-    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-    if (pinch && count() >= 2) {
-      var p = Object.keys(pointers).map(function (k) { return pointers[k]; });
-      var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      view.fov = Math.max(30, Math.min(110, pinch.fov * pinch.d / Math.max(1, d))); draw();
-    } else if (drag) {
-      var k = view.fov / cv.clientHeight * Math.PI / 180;
-      view.yaw = drag.yaw - (e.clientX - drag.x) * k;
-      view.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch + (e.clientY - drag.y) * k));
-      draw();
-    }
-  });
-  function up(e) {
-    delete pointers[e.pointerId];
-    if (count() < 2) pinch = null;
-    if (count() === 1) { var k = Object.keys(pointers)[0]; drag = { x: pointers[k].x, y: pointers[k].y, yaw: view.yaw, pitch: view.pitch }; }
-    if (count() === 0) drag = null;
-  }
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
-  window.addEventListener('keydown', function (e) {
-    var s = 0.08;
-    if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
-    else if (e.key === 'ArrowUp') view.pitch = Math.min(1.5, view.pitch + s);
-    else if (e.key === 'ArrowDown') view.pitch = Math.max(-1.5, view.pitch - s);
-    else if (e.key === '+' || e.key === '=') zoom(-5); else if (e.key === '-') zoom(5);
-    else return;
-    firstTouch(); draw();
-  });
-
-  // Rooms
-  var pts = TOUR.points;
-  var labels = {}, seen = {};
-  pts.forEach(function (p) { seen[p.floor + '|' + p.room] = (seen[p.floor + '|' + p.room] || 0) + 1; });
-  var idx = {};
-  pts.forEach(function (p, i) {
-    var key = p.floor + '|' + p.room;
-    idx[key] = (idx[key] || 0) + 1;
-    labels[i] = seen[key] > 1 ? p.room + ' (' + idx[key] + ')' : p.room;
-  });
-  function floorLabel(f) {
-    for (var i = 0; i < TOUR.floors.length; i++) if (TOUR.floors[i].index === f) return TOUR.floors[i].label;
-    return 'Floor ' + f;
-  }
-  function renderMenu() {
-    var floors = TOUR.floors.map(function (f) { return f.index; });
-    $('tabs').style.display = floors.length > 1 ? '' : 'none';
-    $('tabs').innerHTML = floors.map(function (f) {
-      return '<button class="tab' + (f === floorShown ? ' on' : '') + '" data-f="' + f + '">' + esc(floorLabel(f)) + '</button>';
-    }).join('');
-    $('rooms').innerHTML = pts.map(function (p, i) {
-      if (p.floor !== floorShown) return '';
-      return '<button class="room' + (i === current ? ' on' : '') + '" data-i="' + i + '">' + esc(labels[i]) + '</button>';
-    }).join('');
-    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
-      b.onclick = function () { floorShown = +b.getAttribute('data-f'); renderMenu(); };
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('.room'), function (b) {
-      b.onclick = function () { go(+b.getAttribute('data-i')); if (window.innerWidth < 700) $('panel').classList.add('hidden'); };
-    });
-  }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function b64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 
-  function go(i) {
-    if (i < 0 || i >= pts.length) return;
-    current = i; floorShown = pts[i].floor;
-    $('roomName').textContent = (TOUR.floors.length > 1 ? floorLabel(pts[i].floor) + ' \u00B7 ' : '') + labels[i];
-    renderMenu();
-    $('loading').style.display = 'block';
-    var im = new Image();
-    im.onload = function () {
-      var src = im;
-      if (im.width > maxTex) {
-        var c = document.createElement('canvas'); c.width = maxTex; c.height = maxTex / 2;
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); src = c;
-      }
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      loaded = true; $('loading').style.display = 'none';
-      view.yaw = 0; view.pitch = 0; draw();
+  // ---------- password ----------
+  if (TOUR.enc) {
+    $('lock').style.display = 'flex';
+    $('lockTitle').textContent = TOUR.title || '360 Tour';
+    $('pw').focus();
+    $('lockForm').onsubmit = function (e) {
+      e.preventDefault();
+      if (!window.crypto || !crypto.subtle) { $('lockMsg').textContent = 'Please open this tour in an up-to-date browser (Chrome, Edge, Safari).'; return; }
+      $('lockMsg').textContent = 'Opening\u2026';
+      var E = TOUR.enc;
+      crypto.subtle.importKey('raw', new TextEncoder().encode($('pw').value), 'PBKDF2', false, ['deriveKey'])
+        .then(function (k) {
+          return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(E.salt), iterations: E.iter, hash: 'SHA-256' },
+            k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+        })
+        .then(function (key) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(E.iv) }, key, b64(E.data)); })
+        .then(function (buf) {
+          var data = JSON.parse(new TextDecoder().decode(buf));
+          $('lock').style.display = 'none';
+          start(data);
+        })
+        .catch(function () { $('lockMsg').textContent = 'Wrong password, please try again.'; });
     };
-    im.src = pts[i].img;
+  } else {
+    start(TOUR);
   }
 
-  $('title').textContent = TOUR.title;
-  document.title = TOUR.title;
-  $('menuBtn').onclick = function () { $('panel').classList.toggle('hidden'); };
-  $('prev').onclick = function () { firstTouch(); go((current - 1 + pts.length) % pts.length); };
-  $('next').onclick = function () { firstTouch(); go((current + 1) % pts.length); };
-  $('zin').onclick = function () { firstTouch(); zoom(-8); };
-  $('zout').onclick = function () { firstTouch(); zoom(8); };
-  $('auto').onclick = function () { interacted = true; $('hint').style.opacity = 0; auto = !auto; };
-  $('fs').onclick = function () {
-    var d = document, el = d.documentElement;
-    if (!d.fullscreenElement && !d.webkitFullscreenElement) {
-      (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
-    } else {
-      (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d);
+  function start(T) {
+    var cv = $('pano');
+    var gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+    if (!gl) { $('err').style.display = 'flex'; return; }
+    var maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    var vs = 'attribute vec2 p; varying vec2 q; void main(){ q=p; gl_Position=vec4(p,0.0,1.0); }';
+    var fs = 'precision highp float; varying vec2 q; uniform sampler2D t; uniform float yaw,pitch,th,asp;' +
+      'void main(){ vec3 d=normalize(vec3(q.x*th*asp,q.y*th,1.0));' +
+      'float cp=cos(pitch), sp=sin(pitch); d=vec3(d.x, d.y*cp+d.z*sp, -d.y*sp+d.z*cp);' +
+      'float cy=cos(yaw), sy=sin(yaw); d=vec3(d.x*cy+d.z*sy, d.y, -d.x*sy+d.z*cy);' +
+      'float lon=atan(d.x,d.z); float lat=asin(clamp(d.y,-1.0,1.0));' +
+      'gl_FragColor=texture2D(t, vec2(lon/6.2831853+0.5, 0.5-lat/3.1415927)); }';
+    function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+    var prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    var U = { yaw: gl.getUniformLocation(prog, 'yaw'), pitch: gl.getUniformLocation(prog, 'pitch'),
+              th: gl.getUniformLocation(prog, 'th'), asp: gl.getUniformLocation(prog, 'asp') };
+    var tex = gl.createTexture();
+    var view = { yaw: 0, pitch: 0, fov: 80 }, loaded = false, auto = true, interacted = false;
+    var pts = T.points, links = T.links || [], floors = T.floors || [];
+    var current = -1, floorShown = pts.length ? pts[0].floor : 0, arrows = [];
+
+    // ---------- geometry helpers ----------
+    function fwd(p) { var h = p.heading || [0, 1, 0]; return [h[0], h[1]]; }
+    function angleOf(p) { var f = fwd(p); return Math.atan2(f[1], f[0]); } // world angle (CCW from +X)
+    function floorLabel(f) { for (var i = 0; i < floors.length; i++) if (floors[i].index === f) return floors[i].label; return 'Floor ' + f; }
+    function neighbours(i) {
+      var id = pts[i].id, out = [];
+      links.forEach(function (l) {
+        var other = l.a === id ? l.b : (l.b === id ? l.a : null);
+        if (!other) return;
+        for (var j = 0; j < pts.length; j++) if (pts[j].id === other) out.push({ j: j, type: l.type });
+      });
+      return out;
     }
-  };
-  if (window.innerWidth < 700) $('panel').classList.add('hidden');
-  setTimeout(function () { if (!interacted) { $('hint').style.opacity = 0; } }, 6000);
-  go(0);
+
+    // ---------- rendering ----------
+    function resize() {
+      var r = Math.min(window.devicePixelRatio || 1, 2);
+      var w = Math.round(cv.clientWidth * r), h = Math.round(cv.clientHeight * r);
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    }
+    function draw() {
+      if (!loaded) return;
+      resize();
+      gl.viewport(0, 0, cv.width, cv.height);
+      gl.uniform1f(U.yaw, view.yaw); gl.uniform1f(U.pitch, view.pitch);
+      gl.uniform1f(U.th, Math.tan(view.fov * Math.PI / 360));
+      gl.uniform1f(U.asp, cv.width / Math.max(1, cv.height));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      placeArrows();
+      updateCone();
+    }
+    // Direction (lon, lat) in the panorama -> screen position, or null if behind.
+    function project(lon, lat) {
+      var x = Math.cos(lat) * Math.sin(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.cos(lon);
+      var cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+      var x1 = x * cy - z * sy, z1 = x * sy + z * cy;
+      var cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+      var y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+      if (z2 < 0.05) return null;
+      var th = Math.tan(view.fov * Math.PI / 360), W = cv.clientWidth, H = cv.clientHeight;
+      var nx = x1 / (z2 * th * (W / H)), ny = y2 / (z2 * th);
+      return { x: (nx + 1) / 2 * W, y: (1 - ny) / 2 * H };
+    }
+    function buildArrows() {
+      $('arrows').innerHTML = '';
+      arrows = [];
+      if (current < 0) return;
+      var p = pts[current], f = fwd(p), r = [f[1], -f[0]];
+      neighbours(current).forEach(function (n) {
+        var q = pts[n.j];
+        var dx = q.pos[0] - p.pos[0], dy = q.pos[1] - p.pos[1];
+        var F = dx * f[0] + dy * f[1], R = dx * r[0] + dy * r[1];
+        var lon = Math.atan2(R, F), dist = Math.hypot(dx, dy);
+        var eh = p.eyeHeight || 1.6;
+        var lat = -Math.atan(eh / Math.max(1.6, Math.min(dist, 5)));
+        var label = q.room;
+        if (q.floor !== p.floor) {
+          label = (q.pos[2] > p.pos[2] ? 'Up to ' : 'Down to ') + floorLabel(q.floor);
+          lat = -0.45;
+        }
+        var el = document.createElement('div');
+        el.className = 'arrow';
+        el.innerHTML = '<div class="hit"><div class="chev"><svg viewBox="0 0 60 60"><path d="M30 6 L54 44 L30 34 L6 44 Z" fill="rgba(255,255,255,.88)" stroke="rgba(0,0,0,.35)" stroke-width="2"/></svg></div></div><div class="lab">' + esc(label) + '</div>';
+        el.querySelector('.hit').onclick = function (e) { e.stopPropagation(); firstTouch(); walk(n.j, lon); };
+        $('arrows').appendChild(el);
+        arrows.push({ el: el, lon: lon, lat: lat });
+      });
+      placeArrows();
+    }
+    function placeArrows() {
+      arrows.forEach(function (a) {
+        var s = project(a.lon, a.lat);
+        if (!s) { a.el.style.display = 'none'; return; }
+        a.el.style.display = '';
+        a.el.style.left = s.x + 'px'; a.el.style.top = s.y + 'px';
+        var turn = (a.lon - view.yaw) * 180 / Math.PI;
+        a.el.querySelector('.chev').style.transform = 'rotateX(58deg) rotateZ(' + turn + 'deg)';
+      });
+    }
+
+    var last = 0;
+    function loop(t) {
+      if (auto && loaded) { view.yaw += (t - last) * 0.00008 * Math.min(1, view.fov / 80); draw(); }
+      last = t; requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    window.addEventListener('resize', draw);
+
+    function firstTouch() { if (interacted) return; interacted = true; auto = false; $('hint').style.opacity = 0; }
+    function zoom(delta) { view.fov = Math.max(30, Math.min(110, view.fov + delta)); draw(); }
+
+    // ---------- input ----------
+    var pointers = {}, drag = null, pinch = null;
+    function count() { return Object.keys(pointers).length; }
+    cv.addEventListener('pointerdown', function (e) {
+      firstTouch(); cv.setPointerCapture(e.pointerId);
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (count() === 1) drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
+      if (count() === 2) {
+        var p = Object.keys(pointers).map(function (k) { return pointers[k]; });
+        pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null;
+      }
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pinch && count() >= 2) {
+        var p = Object.keys(pointers).map(function (k) { return pointers[k]; });
+        var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        view.fov = Math.max(30, Math.min(110, pinch.fov * pinch.d / Math.max(1, d))); draw();
+      } else if (drag) {
+        var k = view.fov / cv.clientHeight * Math.PI / 180;
+        view.yaw = drag.yaw - (e.clientX - drag.x) * k;
+        view.pitch = Math.max(-1.5, Math.min(1.5, drag.pitch + (e.clientY - drag.y) * k));
+        draw();
+      }
+    });
+    function up(e) {
+      delete pointers[e.pointerId];
+      if (count() < 2) pinch = null;
+      if (count() === 1) { var k = Object.keys(pointers)[0]; drag = { x: pointers[k].x, y: pointers[k].y, yaw: view.yaw, pitch: view.pitch }; }
+      if (count() === 0) drag = null;
+    }
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
+    window.addEventListener('keydown', function (e) {
+      var s = 0.08;
+      if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
+      else if (e.key === 'ArrowUp') view.pitch = Math.min(1.5, view.pitch + s);
+      else if (e.key === 'ArrowDown') view.pitch = Math.max(-1.5, view.pitch - s);
+      else if (e.key === '+' || e.key === '=') zoom(-5); else if (e.key === '-') zoom(5);
+      else return;
+      firstTouch(); draw();
+    });
+
+    // ---------- rooms, floor plan ----------
+    var labels = {}, seen = {}, idx = {};
+    pts.forEach(function (p) { seen[p.floor + '|' + p.room] = (seen[p.floor + '|' + p.room] || 0) + 1; });
+    pts.forEach(function (p, i) {
+      var key = p.floor + '|' + p.room;
+      idx[key] = (idx[key] || 0) + 1;
+      labels[i] = seen[key] > 1 ? p.room + ' (' + idx[key] + ')' : p.room;
+    });
+    var coneSvg = '<svg viewBox="-35 -35 70 70"><path d="M0 0 L33 -16 A37 37 0 0 1 33 16 Z" fill="rgba(255,106,0,.45)"/></svg>';
+    function renderMenu() {
+      var fl = floors.map(function (f) { return f.index; });
+      $('tabs').style.display = fl.length > 1 ? '' : 'none';
+      $('tabs').innerHTML = fl.map(function (f) {
+        return '<button class="tab' + (f === floorShown ? ' on' : '') + '" data-f="' + f + '">' + esc(floorLabel(f)) + '</button>';
+      }).join('');
+      var fo = null;
+      floors.forEach(function (f) { if (f.index === floorShown) fo = f; });
+      if (fo && fo.plan) {
+        var h = '<img src="' + fo.plan + '" alt="Floor plan">';
+        pts.forEach(function (p, i) {
+          if (p.floor !== floorShown || !p.uv) return;
+          var st = 'left:' + (p.uv[0] * 100) + '%;top:' + (p.uv[1] * 100) + '%';
+          if (i === current) h += '<div class="cone" id="cone" style="' + st + '">' + coneSvg + '</div>';
+          h += '<div class="dot' + (i === current ? ' on' : '') + '" data-i="' + i + '" title="' + esc(labels[i]) + '" style="' + st + '"></div>';
+        });
+        $('plan').innerHTML = h; $('plan').style.display = '';
+      } else {
+        $('plan').innerHTML = ''; $('plan').style.display = 'none';
+      }
+      $('rooms').innerHTML = pts.map(function (p, i) {
+        if (p.floor !== floorShown) return '';
+        return '<button class="room' + (i === current ? ' on' : '') + '" data-i="' + i + '">' + esc(labels[i]) + '</button>';
+      }).join('');
+      Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+        b.onclick = function () { floorShown = +b.getAttribute('data-f'); renderMenu(); };
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.room, .dot'), function (b) {
+        b.onclick = function () { firstTouch(); go(+b.getAttribute('data-i')); if (window.innerWidth < 700) $('panel').classList.add('hidden'); };
+      });
+      updateCone();
+    }
+    function updateCone() {
+      var c = $('cone');
+      if (!c || current < 0) return;
+      var world = angleOf(pts[current]) - view.yaw; // CCW from +X
+      c.style.transform = 'rotate(' + (-world * 180 / Math.PI) + 'deg)';
+    }
+
+    // ---------- moving between points ----------
+    function walk(j, lonArrow) {
+      var travel = angleOf(pts[current]) - lonArrow; // world angle of the step
+      go(j, angleOf(pts[j]) - travel);
+    }
+    function go(i, yaw) {
+      if (i < 0 || i >= pts.length) return;
+      var p = pts[i];
+      $('fade').style.opacity = 0.85;
+      var im = new Image();
+      im.onload = function () {
+        var src = im;
+        if (im.width > maxTex) {
+          var c = document.createElement('canvas'); c.width = maxTex; c.height = maxTex / 2;
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); src = c;
+        }
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        loaded = true;
+        current = i; floorShown = p.floor;
+        $('roomName').textContent = (floors.length > 1 ? floorLabel(p.floor) + ' \u00B7 ' : '') + labels[i];
+        view.yaw = typeof yaw === 'number' ? yaw : 0; view.pitch = 0;
+        renderMenu(); buildArrows(); draw();
+        $('fade').style.opacity = 0;
+      };
+      im.src = p.img;
+    }
+
+    $('title').textContent = T.title || '360 Tour';
+    document.title = T.title || '360 Tour';
+    $('menuBtn').onclick = function () { $('panel').classList.toggle('hidden'); };
+    $('zin').onclick = function () { firstTouch(); zoom(-8); };
+    $('zout').onclick = function () { firstTouch(); zoom(8); };
+    $('auto').onclick = function () { interacted = true; $('hint').style.opacity = 0; auto = !auto; };
+    $('fs').onclick = function () {
+      var d = document, el = d.documentElement;
+      if (!d.fullscreenElement && !d.webkitFullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
+      else (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d);
+    };
+    if (window.innerWidth < 700) $('panel').classList.add('hidden');
+    setTimeout(function () { if (!interacted) $('hint').style.opacity = 0; }, 6000);
+    go(0);
+  }
 })();
 </script>
 </body>

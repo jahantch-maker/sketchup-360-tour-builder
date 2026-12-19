@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.3.0)
+# 360 Tour Builder for SketchUp (version 0.4.0)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -17,8 +17,12 @@ Works in SketchUp 2019 and 2024 (Windows).
    then each one is captured in 6 directions and stitched. Previews appear on the right: drag to look, scroll to zoom.
 5. Click **Save all to folder**. You get `<model> - 360 Tour.html` (send this to your client: it opens in any browser, phone or PC, with drag-to-look, zoom and a room list), one JPG per point, and `tour.json`.
 
-## Known limits of this test version
-- Jump links between points and the clickable floor plan are the next step (positions are already saved).
+## Tour features (0.4)
+- Floor arrows between points: automatic when points can see each other, nearest point through a wall if a room has no visible neighbour, and stairs arrows between floors (closest points in plan). Edit them with **Arrows...** in the panel.
+- Clickable floor plan per floor (top view cut at 1.2 m) with a cone showing where you look.
+- Optional password: type one in the panel and the tour is encrypted (AES-256); leave empty for an open tour.
+
+## Known limits
 - Markers are on the tag "360 Points" and are hidden automatically in the images.
 
 ## Updates

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.1",
+  "version": "0.4.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 31589,
-  "notes": "Fixed: Update button now always answers (and shows errors). Open client tour works without saving JPGs, and the tour HTML is kept in a folder next to your model."
+  "size": 38684,
+  "notes": "Street View tour: walk with floor arrows, stairs arrows between floors, clickable floor plan with view cone, Arrows editor, optional tour password."
 }

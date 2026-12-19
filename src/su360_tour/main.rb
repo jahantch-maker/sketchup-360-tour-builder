@@ -9,6 +9,7 @@ require File.join(SU360Tour::PLUGIN_DIR, 'core')
 require File.join(SU360Tour::PLUGIN_DIR, 'point_tool')
 require File.join(SU360Tour::PLUGIN_DIR, 'capture')
 require File.join(SU360Tour::PLUGIN_DIR, 'updater')
+require File.join(SU360Tour::PLUGIN_DIR, 'tour')
 
 module SU360Tour
   module App
@@ -93,12 +94,20 @@ module SU360Tour
       d.add_action_callback('saveChunk') do |_c, file, idx, total, data|
         save_chunk(file.to_s, idx.to_i, total.to_i, data.to_s)
       end
-      d.add_action_callback('saveTour') { |_c, json| save_tour_json(json.to_s) }
       d.add_action_callback('openFolder') do |_c|
         dir = @save_dir || (@tour_html && File.dirname(@tour_html))
         open_file(dir) if dir
       end
-      d.add_action_callback('tourChunk') { |_c, idx, total, data| tour_chunk(idx.to_i, total.to_i, data.to_s) }
+      d.add_action_callback('tourChunk') { |_c, idx, total, data, mode| tour_chunk(idx.to_i, total.to_i, data.to_s, mode.to_s) }
+      d.add_action_callback('buildTourMeta') { |_c, names, mode| build_tour_meta(Array(names), mode.to_s) }
+      d.add_action_callback('computeLinks') { |_c, names| send_links(Array(names)) }
+      d.add_action_callback('setLink') do |_c, a, b, on|
+        Tour.set_override(Sketchup.active_model, a.to_s, b.to_s, on ? true : false)
+        send_links(@link_names || [])
+      end
+      d.add_action_callback('setPassword') do |_c, pw|
+        Sketchup.active_model.set_attribute(DICT, 'tour_password', pw.to_s)
+      end
       d.add_action_callback('setLighting') { |_c, v| Settings.lighting = v.to_s }
     end
 
@@ -126,6 +135,7 @@ module SU360Tour
         eyeHeight: Core.fmt(Settings.eye_height),
         width: Settings.pano_width,
         lighting: Settings.lighting,
+        password: tour_password,
         modelName: model.title.to_s,
         scenes: list.map do |i|
           {
@@ -260,16 +270,6 @@ module SU360Tour
       js_call('fileSaved', { file: file })
     end
 
-    def save_tour_json(json)
-      return unless @save_dir
-      File.write(File.join(@save_dir, 'tour.json'), json)
-      html = write_tour_html(JSON.parse(json))
-      @tour_html = html
-      js_call('allSaved', { folder: @save_dir, html: html })
-    rescue StandardError => e
-      UI.messagebox("The images were saved, but the tour page could not be made: #{e.message}")
-    end
-
     def html_escape(s)
       s.to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;').gsub('"', '&quot;')
     end
@@ -295,7 +295,34 @@ module SU360Tour
 
     # Fills the viewer template. data_json must already hold the images
     # as data URLs, so the page is one self-contained file.
+    def tour_password
+      Sketchup.active_model.get_attribute(DICT, 'tour_password', '').to_s
+    end
+
+    # AES-256-GCM, key from the password with PBKDF2-SHA256. The page decrypts
+    # with the browser's built-in WebCrypto, so nothing is readable without it.
+    def encrypt_tour(plain_json, password)
+      require 'openssl'
+      salt = OpenSSL::Random.random_bytes(16)
+      iv = OpenSSL::Random.random_bytes(12)
+      iter = 150_000
+      key = OpenSSL::PKCS5.pbkdf2_hmac(password, salt, iter, 32, OpenSSL::Digest::SHA256.new)
+      c = OpenSSL::Cipher.new('aes-256-gcm')
+      c.encrypt
+      c.key = key
+      c.iv = iv
+      ct = c.update(plain_json) + c.final
+      tag = c.auth_tag
+      {
+        title: model_title,
+        enc: { salt: Base64.strict_encode64(salt), iv: Base64.strict_encode64(iv), iter: iter,
+               data: Base64.strict_encode64(ct + tag) }
+      }
+    end
+
     def write_html(dir, data_json)
+      pw = tour_password
+      data_json = JSON.generate(encrypt_tour(data_json, pw)) unless pw.empty?
       json = data_json.gsub('</') { '<\/' }
       tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'))
       out = tpl.sub('__TOUR_DATA__') { json }.sub('__TOUR_TITLE__') { html_escape(model_title) }
@@ -304,18 +331,74 @@ module SU360Tour
       path
     end
 
-    # Used by "Save all to folder": images come from the saved JPGs.
-    def write_tour_html(tour)
-      points = tour['points'].map do |p|
-        data = Base64.strict_encode64(File.binread(File.join(@save_dir, p['image'])))
-        { id: p['id'], room: p['room'], floor: p['floor'], scene: p['scene'],
-          heading: p['heading'], img: "data:image/jpeg;base64,#{data}" }
-      end
-      write_html(@save_dir, JSON.generate(title: model_title, floors: tour['floors'], points: points))
+    # ---------- tour data: points, links, floor plans ----------
+
+    def tour_points(names)
+      analyze_all
+      pts = names.map do |n|
+        i = @infos[n]
+        next nil unless i
+        { name: n, room: i[:room], eye: i[:eye], heading: i[:heading], floor_z: i[:floor_z] || (i[:eye].z - Settings.eye_height) }
+      end.compact
+      Core.assign_floors(pts)
+      pts
     end
 
-    # Used by "Open client tour": the page arrives from the panel in chunks.
-    def tour_chunk(idx, total, data)
+    def send_links(names)
+      @link_names = names
+      pts = tour_points(names)
+      list = Tour.links(Sketchup.active_model, pts)
+      js_call('setLinks', { links: list, names: pts.map { |p| p[:name] } })
+    end
+
+    def build_tour_meta(names, mode)
+      model = Sketchup.active_model
+      pts = tour_points(names)
+      links = Tour.links(model, pts).reject { |l| l[:removed] }
+      floors = []
+      by_floor = pts.group_by { |p| p[:floor] }
+      Capture.with_capture_state(model) do
+        layer = model.layers[MARKER_TAG]
+        layer.visible = false if layer
+        si = model.shadow_info
+        si['UseSunForAllShading'] = true
+        if Settings.lighting == 'even'
+          si['Light'] = 30
+          si['Dark'] = 70
+        end
+        by_floor.keys.sort.each do |f|
+          fp = by_floor[f]
+          fz = fp.map { |p| p[:floor_z] }.min
+          plan = nil
+          begin
+            plan = Tour.capture_plan(model, fz, fp)
+          rescue StandardError => e
+            puts "[360 Tour Builder] floor plan failed: #{e.message}"
+          end
+          fp.each { |p| p[:uv] = plan ? plan[:map].call(p[:eye]) : nil }
+          floors << { index: f, label: Core.floor_label(f), plan: plan ? plan[:data] : nil,
+                      planW: plan ? plan[:w] : 0, planH: plan ? plan[:h] : 0 }
+        end
+      end
+      meta = {
+        mode: mode,
+        floors: floors,
+        points: pts.map do |p|
+          { name: p[:name], room: p[:room], floor: p[:floor], floorLabel: Core.floor_label(p[:floor]),
+            pos: [p[:eye].x.to_m, p[:eye].y.to_m, p[:eye].z.to_m].map { |v| v.round(3) },
+            eyeHeight: (p[:eye].z - p[:floor_z]).to_m.round(3),
+            heading: Capture.vec_a(p[:heading]), uv: p[:uv] }
+        end,
+        links: links.map { |l| { a: l[:a], b: l[:b], type: l[:type] } }
+      }
+      js_call('tourMeta', meta)
+    rescue StandardError => e
+      UI.messagebox("Could not prepare the tour: #{e.message}")
+      puts e.backtrace.first(8).join("\n")
+    end
+
+    # The finished tour arrives from the panel in chunks (images included).
+    def tour_chunk(idx, total, data, mode)
       @tour_buf = [] if idx.zero? || @tour_buf.nil?
       @tour_buf[idx] = data
       return unless @tour_buf.compact.size == total
@@ -323,10 +406,15 @@ module SU360Tour
       @tour_buf = nil
       tour = JSON.parse(json)
       tour['title'] = model_title
-      dir = @save_dir || default_dir
+      dir = mode == 'save' && @save_dir ? @save_dir : (@save_dir || default_dir)
       @tour_html = write_html(dir, JSON.generate(tour))
-      open_file(@tour_html)
-      js_call('tourOpened', { html: @tour_html })
+      # A light copy of the data (no images) for later steps.
+      lite = Marshal.load(Marshal.dump(tour))
+      lite['points'].each { |p| p.delete('img') }
+      lite['floors'].each { |f| f.delete('plan') }
+      File.write(File.join(dir, 'tour.json'), JSON.pretty_generate(lite))
+      open_file(@tour_html) if mode == 'open'
+      js_call(mode == 'save' ? 'allSaved' : 'tourOpened', { html: @tour_html, folder: dir })
     rescue StandardError => e
       UI.messagebox("The client tour could not be made: #{e.message}")
     end
