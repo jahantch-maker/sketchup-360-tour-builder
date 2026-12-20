@@ -83,6 +83,7 @@
         <button id="onePerRoom" title="Tick one scene per room">One per room</button>
         <span style="flex:1"></span>
         <button id="fix">Fix ticked</button>
+        <button id="guides" title="Save depth, line and material images for the AI step (test)">AI guides</button>
         <button id="create" class="primary">Create 360s</button>
       </div>
       <div id="list"><p style="padding:12px">Loading scenes&hellip;</p></div>
@@ -187,6 +188,11 @@
     var n = tickedNames();
     if (!n.length) { status('Tick the scenes to fix first.'); return; }
     call('fixScenes', n); status('Fixed scenes can be undone with Edit &gt; Undo in SketchUp.');
+  };
+  $('guides').onclick = function () {
+    var n = tickedNames();
+    if (!n.length) { status('Tick at least one scene first.'); return; }
+    call('exportPasses', n);
   };
   $('create').onclick = function () {
     if (capturing) { call('cancelCapture'); return; }

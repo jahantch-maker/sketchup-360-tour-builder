@@ -1,6 +1,6 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 38684,
-  "notes": "Street View tour: walk with floor arrows, stairs arrows between floors, clickable floor plan with view cone, Arrows editor, optional tour password."
+  "size": 41696,
+  "notes": "New test button: AI guides. Saves depth, line and material images for each ticked 360 point (preparation for AI photoreal rendering)."
 }

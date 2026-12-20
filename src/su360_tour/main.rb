@@ -10,6 +10,7 @@ require File.join(SU360Tour::PLUGIN_DIR, 'point_tool')
 require File.join(SU360Tour::PLUGIN_DIR, 'capture')
 require File.join(SU360Tour::PLUGIN_DIR, 'updater')
 require File.join(SU360Tour::PLUGIN_DIR, 'tour')
+require File.join(SU360Tour::PLUGIN_DIR, 'passes')
 
 module SU360Tour
   module App
@@ -100,6 +101,7 @@ module SU360Tour
       end
       d.add_action_callback('tourChunk') { |_c, idx, total, data, mode| tour_chunk(idx.to_i, total.to_i, data.to_s, mode.to_s) }
       d.add_action_callback('buildTourMeta') { |_c, names, mode| build_tour_meta(Array(names), mode.to_s) }
+      d.add_action_callback('exportPasses') { |_c, names| start_passes(Array(names)) }
       d.add_action_callback('computeLinks') { |_c, names| send_links(Array(names)) }
       d.add_action_callback('setLink') do |_c, a, b, on|
         Tour.set_override(Sketchup.active_model, a.to_s, b.to_s, on ? true : false)
@@ -237,6 +239,51 @@ module SU360Tour
         faces: result[:faces]
       }
       js_call('receiveFaces', payload)
+    end
+
+    # ---------- AI guide images ----------
+
+    def start_passes(names)
+      analyze_all
+      names = names.select { |n| @infos[n] }
+      if names.empty?
+        UI.messagebox('Tick at least one scene first.')
+        return
+      end
+      bad = names.select { |n| @infos[n][:needs_fix] && @infos[n][:fixable] }
+      unless bad.empty?
+        fix_scenes(bad)
+        analyze_all
+      end
+      @pass_queue = names.dup
+      @pass_total = names.size
+      @pass_root = File.join(default_dir, 'ai_guides')
+      FileUtils.mkdir_p(@pass_root)
+      UI.start_timer(0.05, false) { pass_next }
+    end
+
+    def pass_next
+      if @pass_queue.nil? || @pass_queue.empty?
+        js_call('updateStatus', { text: "AI guide images saved in #{@pass_root}" })
+        open_file(@pass_root) if @pass_root
+        return
+      end
+      name = @pass_queue.shift
+      model = Sketchup.active_model
+      page = model.pages[name]
+      info = @infos[name]
+      done = @pass_total - @pass_queue.size
+      js_call('updateStatus', { text: "Exporting AI guide images for #{name} (#{done} of #{@pass_total})..." })
+      if page && info
+        begin
+          slug = name.downcase.gsub(/[^a-z0-9]+/, '-').gsub(/\A-|-\z/, '')
+          Passes.export_point(model, page, info, 1024, File.join(@pass_root, slug))
+        rescue StandardError => e
+          puts "[360 Tour Builder] AI guides failed for #{name}: #{e.message}\n#{e.backtrace.first(5).join("\n")}"
+          js_call('updateStatus', { text: "Problem with #{name}: #{e.message}" })
+        end
+      end
+      UI.start_timer(0.05, false) { pass_next }
     end
 
     # ---------- saving ----------
