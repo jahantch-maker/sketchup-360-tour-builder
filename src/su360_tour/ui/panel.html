@@ -105,10 +105,11 @@
         <span id="count">0 panoramas ready</span>
         <input id="pass" type="text" placeholder="Tour password (optional)" title="Leave empty for an open tour. With a password, the client must type it to open the tour." style="width:170px;padding:4px 6px;border:1px solid #b8bec8;border-radius:4px">
         <span style="flex:1"></span>
-        <button id="save" class="primary" disabled>Save all to folder&hellip;</button>
+        <button id="tour" title="Look at the tour in your browser before you send it" disabled>Open client tour</button>
+        <button id="saveTour" class="primary" title="Save one HTML file to send to your client" disabled>Save client tour (HTML)&hellip;</button>
+        <button id="save" title="Save each 360 as a JPG photo" disabled>Save 360 photos&hellip;</button>
         <button id="links" title="See and edit the arrows between points">Arrows&hellip;</button>
-        <button id="tour" disabled>Open client tour</button>
-        <button id="open" disabled>Open folder</button>
+        <button id="open" title="Open the folder you last saved to" disabled>Open folder</button>
       </div>
     </section>
   </main>
@@ -373,21 +374,44 @@
       el.onclick = function () { show(+el.getAttribute('data-i')); };
     });
     $('count').textContent = panos.length + ' panorama' + (panos.length === 1 ? '' : 's') + ' ready';
-    $('save').disabled = !panos.length || capturing;
-    $('tour').disabled = !panos.length || capturing;
+    updateButtons();
   }
+
+  var busy = false;      // true while images or a tour are being sent to SketchUp
+  function updateButtons() {
+    ['save', 'saveTour', 'tour'].forEach(function (id) { $(id).disabled = !panos.length || capturing || busy; });
+  }
+  function setBusy(b) { busy = b; updateButtons(); }
 
   // ---------------- saving ----------------
   function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'point'; }
 
-  $('save').onclick = function () { call('chooseFolder'); };
+  $('save').onclick = function () { call('choosePhotoFolder'); };
   $('open').onclick = function () { call('openFolder'); };
   function panoNames() { return panos.map(function (p) { return p.name; }); }
-  $('tour').onclick = function () {
-    if (!panos.length) return;
+  function buildTour(mode) {
+    setBusy(true);
     status('Preparing arrows and floor plans&hellip;');
-    call('buildTourMeta', panoNames(), 'open');
-  };
+    call('buildTourMeta', panoNames(), mode);
+  }
+  $('tour').onclick = function () { buildTour('open'); };
+  $('saveTour').onclick = function () { call('chooseTourFile'); };
+
+  // Sends a long text to SketchUp in pieces. Each piece waits until SketchUp
+  // has finished the previous one, so none can be lost or arrive out of order.
+  var CHUNK = 1000000;
+  function sendChunks(callback, name, text, done) {
+    var total = Math.ceil(text.length / CHUNK), i = 0;
+    (function next() {
+      if (i === total) { if (done) done(); return; }
+      var idx = i++;
+      var timer = setTimeout(function () { SU360.failed({ message: 'SketchUp did not answer. Please try again.' }); }, 180000);
+      call(callback, name, idx, total, text.substr(idx * CHUNK, CHUNK), {
+        onCompleted: function () { clearTimeout(timer); if (busy) next(); }
+      });
+    })();
+  }
+
   $('links').onclick = function () {
     if ($('linkBox').style.display === 'block') { $('linkBox').style.display = 'none'; return; }
     call('computeLinks', panoNames());
@@ -405,7 +429,7 @@
         ids[id] = true; m.id = id;
         var p = byName[m.name] || {};
         return { id: id, scene: m.name, room: m.room, floor: m.floor, pos: m.pos, eyeHeight: m.eyeHeight,
-                 heading: m.heading, uv: m.uv, image: p.file || null, img: p.dataUrl };
+                 heading: m.heading, uv: m.uv, img: p.dataUrl };
       }),
       links: []
     };
@@ -413,9 +437,8 @@
     meta.points.forEach(function (m) { idOf[m.name] = m.id; });
     tour.links = meta.links.filter(function (l) { return idOf[l.a] && idOf[l.b]; })
       .map(function (l) { return { a: idOf[l.a], b: idOf[l.b], type: l.type }; });
-    var s = JSON.stringify(tour), CH = 1000000, total = Math.ceil(s.length / CH);
     status('Writing the client tour&hellip;');
-    for (var i = 0; i < total; i++) call('tourChunk', i, total, s.substr(i * CH, CH), meta.mode);
+    sendChunks('tourChunk', meta.mode, JSON.stringify(tour));
   }
   var linkTypes = { sight: 'can see each other', near: 'nearest (through a wall)', stairs: 'stairs', manual: 'added by you' };
   function renderLinks(d) {
@@ -445,12 +468,6 @@
   $('lighting').onchange = function () { call('setLighting', $('lighting').value); };
   $('tags').onchange = function () { call('setTags', $('tags').value); };
 
-  var saveQueue = [], savedCount = 0;
-  function sendFile(file, dataUrl) {
-    var CH = 1000000, total = Math.ceil(dataUrl.length / CH);
-    for (var i = 0; i < total; i++) call('saveChunk', file, i, total, dataUrl.substr(i * CH, CH));
-  }
-
   // ---------------- API used by Ruby ----------------
   window.SU360 = {
     setVersion: function (d) { $('ver').textContent = 'v' + d.version; },
@@ -470,7 +487,7 @@
     captureStarted: function (d) {
       capturing = true;
       $('create').textContent = 'Stop';
-      $('save').disabled = true;
+      updateButtons();
       status('Starting ' + d.total + ' panorama(s)&hellip;');
     },
     progress: function (d) {
@@ -494,39 +511,40 @@
       capturing = false;
       $('create').textContent = 'Create 360s';
       renderThumbs();
-      status('Done. Look around in the preview, then click <b>Save all to folder</b>.');
+      status('Done. Look around in the preview, then open or save the client tour, or save the 360 photos.');
     },
-    folderChosen: function (d) {
-      savedCount = 0;
-      var used = {};
-      saveQueue = panos.map(function (p) {
-        var base = slug(p.name), f = base, n = 2;
+    photoFolderChosen: function (d) {
+      setBusy(true);
+      var used = {}, i = 0;
+      (function next() {
+        if (i === panos.length) { call('photosDone'); return; }
+        var p = panos[i++], base = slug(p.name), f = base, n = 2;
         while (used[f]) { f = base + '-' + n++; }
         used[f] = true;
-        p.file = f + '.jpg';
-        return p;
-      });
-      status('Saving to ' + esc(d.folder) + '&hellip;');
-      saveQueue.forEach(function (p) { sendFile(p.file, p.dataUrl); });
+        status('Saving photo ' + i + ' of ' + panos.length + '&hellip;');
+        sendChunks('photoChunk', f + '.jpg', p.dataUrl, next);
+      })();
     },
-    fileSaved: function () {
-      savedCount++;
-      status('Saved ' + savedCount + ' of ' + saveQueue.length + ' images&hellip;');
-      if (savedCount === saveQueue.length) {
-        status('Images saved. Preparing arrows and floor plans&hellip;');
-        call('buildTourMeta', panoNames(), 'save');
-      }
+    photosSaved: function (d) {
+      setBusy(false);
+      $('open').disabled = false;
+      status(panos.length + ' photo(s) saved in <b>' + esc(d.folder) + '</b>.');
     },
+    tourFileChosen: function () { buildTour('save'); },
     tourMeta: function (meta) { sendTour(meta); },
     setLinks: function (d) { renderLinks(d); },
     tourOpened: function (d) {
-      $('open').disabled = false;
-      status('Client tour opened and kept at <b>' + esc(d.html) + '</b>. Send this file to your client.');
+      setBusy(false);
+      status('The tour should now be open in your browser. To send it to a client, click <b>Save client tour (HTML)</b>.');
     },
-    allSaved: function (d) {
+    tourSaved: function (d) {
+      setBusy(false);
       $('open').disabled = false;
-      $('tour').disabled = !d.html;
-      status('Saved in <b>' + esc(d.folder) + '</b>. Send your client the file <b>' + esc(String(d.html || '').split(/[\\/]/).pop()) + '</b>, or click Open client tour to try it.');
+      status('Client tour saved: <b>' + esc(d.html) + '</b>. Send this one file to your client.');
+    },
+    failed: function (d) {
+      setBusy(false);
+      status('<b>Problem:</b> ' + esc(d.message));
     }
   };
 

@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.4.2)
+# 360 Tour Builder for SketchUp (version 0.4.3)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -15,7 +15,10 @@ Works in SketchUp 2019 and 2024 (Windows).
 3. Tick the scenes you want (buttons: Tick all, Only 360 points, One per room).
 4. Click **Create 360s**. Scenes with problems are listed, fixed automatically (undo with Edit > Undo),
    then each one is captured in 6 directions and stitched. Previews appear on the right: drag to look, scroll to zoom.
-5. Click **Save all to folder**. You get `<model> - 360 Tour.html` (send this to your client: it opens in any browser, phone or PC, with drag-to-look, zoom and a room list), one JPG per point, and `tour.json`.
+5. Then choose what you need:
+   - **Open client tour**: look at the tour in your browser (nothing is saved in your folders).
+   - **Save client tour (HTML)**: pick a name and folder; you get one HTML file to send to your client.
+   - **Save 360 photos**: pick a folder; you get one JPG per point.
 
 **Layers (tags):** by default the 360s show the layers that are visible on screen when you click **Create 360s**.
 Choose *Layers: As saved in each scene* in the panel if your scenes deliberately show different layers.

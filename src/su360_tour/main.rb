@@ -19,8 +19,10 @@ module SU360Tour
     @dialog = nil
     @infos = {}
     @queue = []
-    @save_buffers = {}
-    @save_dir = nil
+    @buffers = {}
+    @photo_dir = nil   # folder the 360 photos are being saved in
+    @tour_file = nil   # HTML file chosen for the client tour
+    @last_dir = nil    # folder the Open folder button shows
 
     # ---------- dialog ----------
 
@@ -91,16 +93,20 @@ module SU360Tour
       d.add_action_callback('create360') { |_c, names| start_capture(Array(names)) }
       d.add_action_callback('stitched') { |_c, _name| UI.start_timer(0.05, false) { capture_next } }
       d.add_action_callback('cancelCapture') { |_c| @queue = []; js_call('captureDone', {}) }
-      d.add_action_callback('chooseFolder') { |_c| choose_folder }
-      d.add_action_callback('saveChunk') do |_c, file, idx, total, data|
-        save_chunk(file.to_s, idx.to_i, total.to_i, data.to_s)
+      d.add_action_callback('choosePhotoFolder') { |_c| guard { choose_photo_folder } }
+      d.add_action_callback('photoChunk') do |_c, file, idx, total, data|
+        guard { photo_chunk(file.to_s, idx.to_i, total.to_i, data.to_s) }
       end
-      d.add_action_callback('openFolder') do |_c|
-        dir = @save_dir || (@tour_html && File.dirname(@tour_html))
-        open_file(dir) if dir
+      d.add_action_callback('photosDone') do |_c|
+        @last_dir = @photo_dir
+        js_call('photosSaved', { folder: @photo_dir })
       end
-      d.add_action_callback('tourChunk') { |_c, idx, total, data, mode| tour_chunk(idx.to_i, total.to_i, data.to_s, mode.to_s) }
-      d.add_action_callback('buildTourMeta') { |_c, names, mode| build_tour_meta(Array(names), mode.to_s) }
+      d.add_action_callback('chooseTourFile') { |_c| guard { choose_tour_file } }
+      d.add_action_callback('tourChunk') do |_c, mode, idx, total, data|
+        guard { tour_chunk(mode.to_s, idx.to_i, total.to_i, data.to_s) }
+      end
+      d.add_action_callback('openFolder') { |_c| guard { open_file(@last_dir) if @last_dir } }
+      d.add_action_callback('buildTourMeta') { |_c, names, mode| guard { build_tour_meta(Array(names), mode.to_s) } }
       d.add_action_callback('exportPasses') { |_c, names| start_passes(Array(names)) }
       d.add_action_callback('computeLinks') { |_c, names| send_links(Array(names)) }
       d.add_action_callback('setLink') do |_c, a, b, on|
@@ -290,16 +296,38 @@ module SU360Tour
 
     # ---------- saving ----------
 
-    def choose_folder
-      model = Sketchup.active_model
-      base = model.path.to_s.empty? ? Dir.home : File.dirname(model.path)
-      dir = UI.select_directory(title: 'Choose where to save the 360 images', directory: base)
+    # Runs a save/open step. SketchUp hides errors raised in panel callbacks,
+    # so any problem is shown to the user and printed in the Ruby Console.
+    def guard
+      yield
+    rescue StandardError, ScriptError, NoMemoryError => e
+      @buffers = {}
+      puts "[360 Tour Builder] #{e.class}: #{e.message}\n#{Array(e.backtrace).first(8).join("\n")}"
+      js_call('failed', { message: "#{e.message} (details are in the Ruby Console)" })
+      UI.messagebox("360 Tour Builder could not finish.\n\n#{e.message}")
+    end
+
+    def model_dir
+      path = Sketchup.active_model.path.to_s
+      path.empty? ? Dir.home : File.dirname(path)
+    end
+
+    def choose_photo_folder
+      dir = UI.select_directory(title: 'Choose where to save the 360 photos', directory: @last_dir || model_dir)
       return unless dir
-      name = model.title.to_s.empty? ? 'Untitled' : model.title.to_s
-      @save_dir = File.join(dir, "#{name}_360")
-      FileUtils.mkdir_p(@save_dir)
-      @save_buffers = {}
-      js_call('folderChosen', { folder: @save_dir })
+      @photo_dir = File.join(dir, "#{safe_file(model_title)}_360 photos")
+      FileUtils.mkdir_p(@photo_dir)
+      @buffers = {}
+      js_call('photoFolderChosen', { folder: @photo_dir })
+    end
+
+    def choose_tour_file
+      file = UI.savepanel('Save the client tour', @last_dir || model_dir, tour_file_name)
+      return unless file
+      file = file.tr('\\', '/')
+      file += '.html' unless file =~ /\.html?\z/i
+      @tour_file = file
+      js_call('tourFileChosen', {})
     end
 
     def safe_file(name)
@@ -307,16 +335,21 @@ module SU360Tour
       n.empty? ? 'image.jpg' : n
     end
 
-    def save_chunk(file, idx, total, data)
-      return unless @save_dir
-      file = safe_file(file)
-      buf = (@save_buffers[file] ||= [])
+    # Collects the pieces of a long text; returns the whole text once complete.
+    def collect(name, idx, total, data)
+      buf = (@buffers[name] ||= [])
+      buf.clear if idx.zero?
       buf[idx] = data
-      return unless buf.compact.size == total
-      b64 = buf.join.sub(/\Adata:[^,]*,/, '')
-      File.binwrite(File.join(@save_dir, file), Base64.decode64(b64))
-      @save_buffers.delete(file)
-      js_call('fileSaved', { file: file })
+      return nil unless buf.compact.size == total
+      @buffers.delete(name)
+      buf.join
+    end
+
+    def photo_chunk(file, idx, total, data)
+      file = safe_file(file)
+      whole = collect(file, idx, total, data)
+      return unless whole
+      File.binwrite(File.join(@photo_dir, file), Base64.decode64(whole.sub(/\Adata:[^,]*,/, '')))
     end
 
     def html_escape(s)
@@ -328,8 +361,7 @@ module SU360Tour
       t.empty? ? '360 Tour' : t
     end
 
-    # Folder used when the tour is opened without "Save all to folder":
-    # next to the .skp file, or Documents\360 Tours for an unsaved model.
+    # Folder for the AI guide images: next to the .skp file, or Documents\360 Tours for an unsaved model.
     def default_dir
       model = Sketchup.active_model
       base = if model.path.to_s.empty?
@@ -342,8 +374,6 @@ module SU360Tour
       dir
     end
 
-    # Fills the viewer template. data_json must already hold the images
-    # as data URLs, so the page is one self-contained file.
     def tour_password
       Sketchup.active_model.get_attribute(DICT, 'tour_password', '').to_s
     end
@@ -369,15 +399,19 @@ module SU360Tour
       }
     end
 
-    def write_html(dir, data_json)
+    def tour_file_name
+      "#{safe_file(model_title)} - 360 Tour.html"
+    end
+
+    # Fills the viewer template. data_json must already hold the images
+    # as data URLs, so the page is one self-contained file.
+    def write_html(path, data_json)
       pw = tour_password
       data_json = JSON.generate(encrypt_tour(data_json, pw)) unless pw.empty?
       json = data_json.gsub('</') { '<\/' }
-      tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'))
+      tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'), encoding: 'UTF-8')
       out = tpl.sub('__TOUR_DATA__') { json }.sub('__TOUR_TITLE__') { html_escape(model_title) }
-      path = File.join(dir, "#{safe_file(model_title)} - 360 Tour.html")
       File.write(path, out)
-      path
     end
 
     # ---------- tour data: points, links, floor plans ----------
@@ -441,35 +475,40 @@ module SU360Tour
         links: links.map { |l| { a: l[:a], b: l[:b], type: l[:type] } }
       }
       js_call('tourMeta', meta)
-    rescue StandardError => e
-      UI.messagebox("Could not prepare the tour: #{e.message}")
-      puts e.backtrace.first(8).join("\n")
     end
 
     # The finished tour arrives from the panel in chunks (images included).
-    def tour_chunk(idx, total, data, mode)
-      @tour_buf = [] if idx.zero? || @tour_buf.nil?
-      @tour_buf[idx] = data
-      return unless @tour_buf.compact.size == total
-      json = @tour_buf.join
-      @tour_buf = nil
+    # mode 'save' writes the file the user chose; 'open' writes a temporary
+    # copy and shows it in the browser.
+    def tour_chunk(mode, idx, total, data)
+      json = collect('tour', idx, total, data)
+      return unless json
       tour = JSON.parse(json)
       tour['title'] = model_title
-      dir = mode == 'save' && @save_dir ? @save_dir : (@save_dir || default_dir)
-      @tour_html = write_html(dir, JSON.generate(tour))
-      # A light copy of the data (no images) for later steps.
-      lite = Marshal.load(Marshal.dump(tour))
-      lite['points'].each { |p| p.delete('img') }
-      lite['floors'].each { |f| f.delete('plan') }
-      File.write(File.join(dir, 'tour.json'), JSON.pretty_generate(lite))
-      open_file(@tour_html) if mode == 'open'
-      js_call(mode == 'save' ? 'allSaved' : 'tourOpened', { html: @tour_html, folder: dir })
-    rescue StandardError => e
-      UI.messagebox("The client tour could not be made: #{e.message}")
+      if mode == 'save'
+        write_html(@tour_file, JSON.generate(tour))
+        @last_dir = File.dirname(@tour_file)
+        js_call('tourSaved', { html: @tour_file })
+      else
+        dir = File.join(Dir.tmpdir, 'su360_tour')
+        FileUtils.mkdir_p(dir)
+        file = File.join(dir, tour_file_name)
+        write_html(file, JSON.generate(tour))
+        open_file(file)
+        js_call('tourOpened', {})
+      end
     end
 
+    # Opens a file or folder with its normal Windows program. A plain path is
+    # used because file:/// links fail on names with characters such as # or %.
     def open_file(path)
-      UI.openURL('file:///' + path.tr('\\', '/').gsub(' ', '%20'))
+      raise "Not found: #{path}" unless File.exist?(path)
+      if Sketchup.platform == :platform_win
+        require 'win32ole'
+        WIN32OLE.new('Shell.Application').ShellExecute(path.tr('/', '\\'))
+      else
+        UI.openURL('file://' + path.gsub(/[^0-9A-Za-z\/._~-]/) { |c| c.bytes.map { |b| format('%%%02X', b) }.join })
+      end
     end
   end
 
