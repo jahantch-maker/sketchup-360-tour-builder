@@ -1,6 +1,6 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 61690,
-  "notes": "New: Contractor tour (3D). One HTML file with the real 3D model and a height slider from 1 ft to 8 ft."
+  "size": 68040,
+  "notes": "Contractor tour: joystick to move inside the room (stops 1'6\" from walls), and a warning for scenes above the building."
 }

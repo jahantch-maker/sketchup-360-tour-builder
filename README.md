@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.5.0)
+# 360 Tour Builder for SketchUp (version 0.6.0)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -33,6 +33,10 @@ Tick the scenes the contractor should be able to stand at and click **Contractor
 You get one HTML file that holds the real 3D model and opens in any up-to-date browser, also on a phone and offline.
 - Same arrows, rooms, floor plan and optional password as the client tour.
 - Height slider on the right: 1 ft to 8 ft above the floor (stops 3 inches under a lower ceiling), with a button back to eye height.
+- Joystick (bottom left) or the W A S D keys to move inside the room. The camera stays 1'6" from walls and anything else at
+  camera height (in narrower places it stays in the middle). Door-sized openings up to 4'6", window openings and floor edges
+  are closed; use the arrows or the floor plan to go to another room.
+- Scenes above the building are left out with a message. Use **+ Place 360 point** inside each room.
 - Exactly what is visible in SketchUp is exported. To make a heavy file lighter, hide layers such as plants or decoration first.
 - The panel shows the file size when it is saved. Material pictures are reduced to 512-1024 pixels.
 - The look is close to SketchUp's own view, without shadows. Section cuts, text and dimensions are not exported.

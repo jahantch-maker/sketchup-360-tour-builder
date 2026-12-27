@@ -475,7 +475,8 @@ module SU360Tour
           end
           fp.each { |p| p[:uv] = plan ? plan[:map].call(p[:eye]) : nil }
           floors << { index: f, label: Core.floor_label(f), plan: plan ? plan[:data] : nil,
-                      planW: plan ? plan[:w] : 0, planH: plan ? plan[:h] : 0 }
+                      planW: plan ? plan[:w] : 0, planH: plan ? plan[:h] : 0,
+                      planUv: plan ? [0, 1000].map { |v| plan[:map].call(Geom::Point3d.new(v, v, 0)) } : nil }
         end
       end
       {
@@ -521,6 +522,8 @@ module SU360Tour
       analyze_all
       names = names.select { |n| @infos[n] }
       return UI.messagebox('Tick at least one scene first.') if names.empty?
+      names = scenes_inside(model, names)
+      return if names.empty?
       file = UI.savepanel('Save the contractor tour', @last_dir || model_dir, "#{safe_file(model_title)} - Contractor Tour.html")
       return unless file
       file = file.tr('\\', '/')
@@ -536,6 +539,24 @@ module SU360Tour
           contractor_geometry(job)
         end
       end
+    end
+
+    # Leaves out scenes that look at the building from above, and says so.
+    def scenes_inside(model, names)
+      down = Z_AXIS.reverse
+      above = names.select { |n| Core.cast_all(model, model.pages[n].camera.eye, down, FLOOR_SEARCH_DEPTH).empty? }
+      return names if above.empty?
+      inside = names - above
+      msg = "These scenes are above the rooms or have no floor under them, so nobody can stand there:\n- #{above.first(15).join("\n- ")}\n"
+      msg << "...and #{above.size - 15} more\n" if above.size > 15
+      msg << if inside.empty?
+               "\nTo stand inside a room: click \"+ Place 360 point\", click the floor in that room, choose the first " \
+               "view direction, and type the room name. Then tick the new scene and try again."
+             else
+               "\nThey will be left out. The tour is made from the other #{inside.size} scene(s)."
+             end
+      UI.messagebox(msg)
+      inside
     end
 
     def contractor_geometry(job)
