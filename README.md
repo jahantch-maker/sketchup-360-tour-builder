@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.4.0)
+# 360 Tour Builder for SketchUp (version 0.4.2)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -16,6 +16,9 @@ Works in SketchUp 2019 and 2024 (Windows).
 4. Click **Create 360s**. Scenes with problems are listed, fixed automatically (undo with Edit > Undo),
    then each one is captured in 6 directions and stitched. Previews appear on the right: drag to look, scroll to zoom.
 5. Click **Save all to folder**. You get `<model> - 360 Tour.html` (send this to your client: it opens in any browser, phone or PC, with drag-to-look, zoom and a room list), one JPG per point, and `tour.json`.
+
+**Layers (tags):** by default the 360s show the layers that are visible on screen when you click **Create 360s**.
+Choose *Layers: As saved in each scene* in the panel if your scenes deliberately show different layers.
 
 ## Tour features (0.4)
 - Floor arrows between points: automatic when points can see each other, nearest point through a wall if a room has no visible neighbour, and stairs arrows between floors (closest points in plan). Edit them with **Arrows...** in the panel.

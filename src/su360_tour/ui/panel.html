@@ -64,6 +64,11 @@
       <option value="even">Even, soft (recommended)</option>
       <option value="model">Model's own light/dark</option>
     </select>
+    <label>Layers</label>
+    <select id="tags" style="width:auto" title="Which layers (tags) appear in the 360s">
+      <option value="screen">As on screen now</option>
+      <option value="scene">As saved in each scene</option>
+    </select>
     <span style="flex:1"></span>
     <button id="place">+ Place 360 point</button>
     <button id="refresh">Refresh list</button>
@@ -438,6 +443,7 @@
 
   $('pass').onchange = function () { call('setPassword', $('pass').value.trim()); };
   $('lighting').onchange = function () { call('setLighting', $('lighting').value); };
+  $('tags').onchange = function () { call('setTags', $('tags').value); };
 
   var saveQueue = [], savedCount = 0;
   function sendFile(file, dataUrl) {
@@ -457,6 +463,7 @@
       if (document.activeElement !== $('eye')) $('eye').value = d.eyeHeight;
       $('width').value = String(d.width);
       $('lighting').value = d.lighting || 'even';
+      $('tags').value = d.tags || 'screen';
       if (document.activeElement !== $('pass')) $('pass').value = d.password || '';
       render();
     },
