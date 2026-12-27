@@ -1,6 +1,6 @@
 {
-  "version": "0.4.5",
+  "version": "0.5.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 43810,
-  "notes": "Updates no longer need a SketchUp restart after this one."
+  "size": 61690,
+  "notes": "New: Contractor tour (3D). One HTML file with the real 3D model and a height slider from 1 ft to 8 ft."
 }

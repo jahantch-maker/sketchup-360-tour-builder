@@ -90,6 +90,7 @@
         <span style="flex:1"></span>
         <button id="fix">Fix ticked</button>
         <button id="guides" title="Save depth, line and material images for the AI step (test)">AI guides</button>
+        <button id="contractor" title="Save one HTML file with the real 3D model for your contractor. Uses the ticked scenes; no 360s needed. Hidden layers are left out.">Contractor tour (3D)&hellip;</button>
         <button id="create" class="primary">Create 360s</button>
       </div>
       <div id="list"><p style="padding:12px">Loading scenes&hellip;</p></div>
@@ -120,7 +121,7 @@
 <script>
 (function () {
   'use strict';
-  var PANEL_VERSION = '0.4.5';   // must match PLUGIN_VERSION (checked by build.py)
+  var PANEL_VERSION = '0.5.0';   // must match PLUGIN_VERSION (checked by build.py)
   var $ = function (id) { return document.getElementById(id); };
   var su = window.sketchup || {};
   function call(name) {
@@ -201,6 +202,11 @@
     var n = tickedNames();
     if (!n.length) { status('Tick at least one scene first.'); return; }
     call('exportPasses', n);
+  };
+  $('contractor').onclick = function () {
+    var n = tickedNames();
+    if (!n.length) { status('Tick the scenes the contractor should be able to stand at first.'); return; }
+    call('contractorTour', n);
   };
   $('create').onclick = function () {
     if (capturing) { call('cancelCapture'); return; }
@@ -382,6 +388,8 @@
   var busy = false;      // true while images or a tour are being sent to SketchUp
   function updateButtons() {
     ['save', 'saveTour', 'tour'].forEach(function (id) { $(id).disabled = !panos.length || capturing || busy; });
+    $('contractor').disabled = capturing || busy;
+    $('create').disabled = busy;
   }
   function setBusy(b) { busy = b; updateButtons(); }
 
@@ -412,6 +420,20 @@
         onCompleted: function () { clearTimeout(timer); if (busy) next(); }
       });
     })();
+  }
+
+  // Makes a material picture small enough for a phone. Pictures with
+  // see-through parts stay PNG, the rest become JPG.
+  function shrink(im, max) {
+    var k = Math.min(1, max / Math.max(im.width, im.height));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+    var x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(im, 0, 0, c.width, c.height);
+    var px = x.getImageData(0, 0, c.width, c.height).data;
+    for (var i = 3; i < px.length; i += 4) if (px[i] < 250) return c.toDataURL('image/png');
+    return c.toDataURL('image/jpeg', 0.82);
   }
 
   $('links').onclick = function () {
@@ -550,6 +572,17 @@
       setBusy(false);
       $('open').disabled = false;
       status('Client tour saved: <b>' + esc(d.html) + '</b>. Send this one file to your client.');
+    },
+    contractorStarted: function () { setBusy(true); status('Reading the 3D model&hellip;'); },
+    shrinkTexture: function (d) {
+      (d.data ? loadImage(d.data) : Promise.reject()).then(function (im) { return shrink(im, d.max); })
+        .catch(function () { return 'none'; })
+        .then(function (small) { sendChunks('textureChunk', String(d.index), small); });
+    },
+    contractorSaved: function (d) {
+      setBusy(false);
+      $('open').disabled = false;
+      status('Contractor tour saved (<b>' + d.mb + ' MB</b>): <b>' + esc(d.html) + '</b>. It opens in your browser now. Send this one file to your contractor.');
     },
     failed: function (d) {
       setBusy(false);
