@@ -111,6 +111,7 @@ module SU360Tour
         Sketchup.active_model.set_attribute(DICT, 'tour_password', pw.to_s)
       end
       d.add_action_callback('setLighting') { |_c, v| Settings.lighting = v.to_s }
+      d.add_action_callback('setTags') { |_c, v| Settings.tags = v.to_s }
     end
 
     # ---------- scene list ----------
@@ -137,6 +138,7 @@ module SU360Tour
         eyeHeight: Core.fmt(Settings.eye_height),
         width: Settings.pano_width,
         lighting: Settings.lighting,
+        tags: Settings.tags,
         password: tour_password,
         modelName: model.title.to_s,
         scenes: list.map do |i|

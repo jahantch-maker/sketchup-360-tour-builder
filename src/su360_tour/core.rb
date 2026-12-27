@@ -35,6 +35,15 @@ module SU360Tour
       Sketchup.write_default('SU360Tour', 'lighting', v.to_s == 'model' ? 'model' : 'even')
     end
 
+    # 'screen' = tags (layers) as they are visible now; 'scene' = as saved in each scene
+    def self.tags
+      Sketchup.read_default('SU360Tour', 'tags', 'screen').to_s
+    end
+
+    def self.tags=(v)
+      Sketchup.write_default('SU360Tour', 'tags', v.to_s == 'scene' ? 'scene' : 'screen')
+    end
+
     def self.pano_width=(w)
       Sketchup.write_default('SU360Tour', 'pano_width', w.to_i)
     end
@@ -209,13 +218,33 @@ module SU360Tour
       true
     end
 
+    # Runs a block that switches scenes, without animation. Selecting a scene
+    # makes SketchUp apply the tags saved in it, so the tags the user had on
+    # screen are put back afterwards.
     def with_transitions_off(model)
       opts = model.options['PageOptions']
       old = opts['ShowTransition']
+      tags = tag_state(model)
       opts['ShowTransition'] = false
       yield
     ensure
       opts['ShowTransition'] = old if opts
+      restore_tags(tags) if tags
+    end
+
+    # Visibility of every tag, and of tag folders (SketchUp 2021 and newer).
+    def tag_state(model)
+      items = model.layers.to_a
+      items += tag_folders(model.layers) if model.layers.respond_to?(:folders)
+      items.map { |t| [t, t.visible?] }
+    end
+
+    def tag_folders(parent)
+      parent.folders.flat_map { |f| [f] + tag_folders(f) }
+    end
+
+    def restore_tags(state)
+      state.each { |t, vis| t.visible = vis if t.valid? && t.visible? != vis }
     end
 
     # Groups floor heights into storeys (within 1 m of each other).

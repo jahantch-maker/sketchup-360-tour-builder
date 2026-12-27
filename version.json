@@ -1,6 +1,6 @@
 {
-  "version": "0.4.1",
+  "version": "0.4.2",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 41696,
-  "notes": "New test button: AI guides. Saves depth, line and material images for each ticked 360 point (preparation for AI photoreal rendering)."
+  "size": 42193,
+  "notes": "Ceiling and other layers you turn on now appear in the 360. New Layers setting: as on screen now, or as saved in each scene."
 }

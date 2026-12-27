@@ -66,8 +66,6 @@ module SU360Tour
       c = view.camera
       saved_cam = Sketchup::Camera.new(c.eye, c.target, c.up, c.perspective?, c.fov)
       saved_page = model.pages.selected_page
-      layer = model.layers[MARKER_TAG]
-      layer_vis = layer ? layer.visible? : nil
       si = model.shadow_info
       saved_light = LIGHT_KEYS.map { |k| [k, si[k]] }
       Core.with_transitions_off(model) do
@@ -76,7 +74,6 @@ module SU360Tour
         ensure
           model.pages.selected_page = saved_page if saved_page
           view.camera = saved_cam
-          layer.visible = layer_vis if layer && !layer_vis.nil?
           saved_light.each { |k, v| si[k] = v unless v.nil? }
         end
       end
@@ -85,7 +82,10 @@ module SU360Tour
     LIGHT_KEYS = %w[UseSunForAllShading Light Dark].freeze
 
     def prepare_page(model, page)
+      tags = Core.tag_state(model)
       model.pages.selected_page = page
+      # Selecting the scene hides tags that were turned on after it was saved.
+      Core.restore_tags(tags) if Settings.tags == 'screen'
       layer = model.layers[MARKER_TAG]
       layer.visible = false if layer
       # SketchUp normally lights faces from the camera, so each of the 6
