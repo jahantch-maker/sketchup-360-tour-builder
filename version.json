@@ -1,6 +1,6 @@
 {
-  "version": "0.4.4",
+  "version": "0.4.5",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 43314,
-  "notes": "The panel now warns you when SketchUp must be restarted to finish an update."
+  "size": 43810,
+  "notes": "Updates no longer need a SketchUp restart after this one."
 }

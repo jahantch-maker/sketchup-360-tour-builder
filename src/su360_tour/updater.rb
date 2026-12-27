@@ -113,13 +113,36 @@ module SU360Tour
           status.call("Version #{remote} is available.")
           msg = "360 Tour Builder #{remote} is available (you have #{PLUGIN_VERSION}).\n\n"
           msg << "What's new:\n#{info['notes']}\n\n" unless info['notes'].to_s.empty?
-          msg << 'Install it now?'
+          msg << "The panel will close and reopen. Save any 360s you want to keep first.\n\nInstall it now?"
           download_and_install(info, status) if UI.messagebox(msg, MB_YESNO) == IDYES
         else
           status.call("You have the latest version (#{PLUGIN_VERSION}).")
           UI.messagebox("You have the latest version (#{PLUGIN_VERSION}).") unless silent
         end
       end
+    end
+
+    # Replaces the running code with the files just installed, so SketchUp does
+    # not have to be restarted.
+    def reload(version)
+      Sketchup.active_model.select_tool(nil)
+      App.close_panel
+      verbose = $VERBOSE
+      begin
+        $VERBOSE = nil # constants are set again on purpose
+        load "#{PLUGIN_DIR}.rb"
+        files = Dir.glob(File.join(PLUGIN_DIR, '*.rb')).sort
+        main = File.join(PLUGIN_DIR, 'main.rb')
+        ((files - [main]) << main).each { |f| load f }
+      ensure
+        $VERBOSE = verbose
+      end
+      raise "still running #{PLUGIN_VERSION}" unless PLUGIN_VERSION == version
+      App.show_panel
+      UI.messagebox("Version #{version} is installed and running. No restart needed.")
+    rescue StandardError, ScriptError => e
+      log("Reload failed: #{e.class}: #{e.message}")
+      UI.messagebox("Version #{version} is installed.\n\nPlease save your model, close EVERY SketchUp window and open SketchUp again to finish the update.")
     end
 
     def download_and_install(info, status)
@@ -136,8 +159,8 @@ module SU360Tour
         file = File.join(Dir.tmpdir, "su360_tour_builder_#{info['version']}.rbz")
         File.binwrite(file, body)
         Sketchup.install_from_archive(file)
-        status.call("Version #{info['version']} installed. Restart SketchUp to use it.")
-        UI.messagebox("Version #{info['version']} is installed.\n\nPlease save your model, close EVERY SketchUp window and open SketchUp again to finish the update.")
+        # Reload outside the panel's own callback, because the panel is closed.
+        UI.start_timer(0.1, false) { reload(info['version']) }
       end
     end
   end

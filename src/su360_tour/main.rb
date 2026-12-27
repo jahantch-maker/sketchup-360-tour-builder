@@ -46,6 +46,11 @@ module SU360Tour
       @dialog.show
     end
 
+    def close_panel
+      @dialog.close if @dialog && @dialog.visible?
+      @dialog = nil
+    end
+
     def js(code)
       @dialog.execute_script(code) if @dialog
     end
@@ -512,7 +517,9 @@ module SU360Tour
     end
   end
 
-  unless file_loaded?(__FILE__)
+  # Menu and toolbar: once per SketchUp session, also when an update reloads
+  # this file. The commands call App, so they always run the newest code.
+  unless @ui_ready
     cmd_panel = UI::Command.new('360 Tour Builder') { App.show_panel }
     cmd_panel.tooltip = '360 Tour Builder'
     cmd_panel.status_bar_text = 'Open the 360 Tour Builder panel.'
@@ -543,6 +550,6 @@ module SU360Tour
     tb.add_item(cmd_panel)
     tb.add_item(cmd_point)
     tb.restore
-    file_loaded(__FILE__)
+    @ui_ready = true
   end
 end

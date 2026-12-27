@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.4.4)
+# 360 Tour Builder for SketchUp (version 0.4.5)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -33,7 +33,8 @@ Choose *Layers: As saved in each scene* in the panel if your scenes deliberately
 
 ## Updates
 Click **Update** in the panel (or Extensions > 360 Tour Builder > Check for updates). It checks
-`version.json` in this repository, downloads the new `.rbz` and installs it. Restart SketchUp afterwards.
+`version.json` in this repository, downloads the new `.rbz` and installs it. The panel reopens with the new version; no SketchUp restart is needed
+(updating from 0.4.4 or older needs one last restart).
 The panel also checks quietly once each time SketchUp starts.
 
 ## Making a release (developer)
