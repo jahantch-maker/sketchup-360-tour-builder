@@ -74,6 +74,7 @@
     <button id="refresh">Refresh list</button>
     <button id="update" title="Get the newest version from GitHub">&#8635; Update</button>
   </header>
+  <div id="restart" style="display:none;padding:10px 14px;background:#c62828;color:#fff;font-size:13px"></div>
   <main>
     <section id="left">
       <div id="tips">
@@ -119,6 +120,7 @@
 <script>
 (function () {
   'use strict';
+  var PANEL_VERSION = '0.4.4';   // must match PLUGIN_VERSION (checked by build.py)
   var $ = function (id) { return document.getElementById(id); };
   var su = window.sketchup || {};
   function call(name) {
@@ -470,7 +472,14 @@
 
   // ---------------- API used by Ruby ----------------
   window.SU360 = {
-    setVersion: function (d) { $('ver').textContent = 'v' + d.version; },
+    setVersion: function (d) {
+      $('ver').textContent = 'v' + d.version;
+      if (d.version === PANEL_VERSION) return;
+      // After an update SketchUp keeps running the old code until it is closed.
+      $('restart').style.display = 'block';
+      $('restart').innerHTML = '<b>Restart needed.</b> Version ' + PANEL_VERSION + ' is installed, but SketchUp is still running ' +
+        esc(d.version) + '. Save your model, close <b>every</b> SketchUp window, then open SketchUp again. Until then some buttons will not work.';
+    },
     updateStatus: function (d) { status(esc(d.text)); },
     setList: function (d) {
       scenes = d.scenes;

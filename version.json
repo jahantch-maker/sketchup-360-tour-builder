@@ -1,6 +1,6 @@
 {
-  "version": "0.4.3",
+  "version": "0.4.4",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 43036,
-  "notes": "Open client tour now opens reliably, or tells you what went wrong. Separate buttons to save the client tour (HTML) or the 360 photos."
+  "size": 43314,
+  "notes": "The panel now warns you when SketchUp must be restarted to finish an update."
 }

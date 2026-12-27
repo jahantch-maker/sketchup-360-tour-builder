@@ -8,6 +8,9 @@ SRC = os.path.join(ROOT, 'src')
 OUT = os.path.join(ROOT, 'dist', 'su360_tour_builder.rbz')
 
 ver = re.search(r"PLUGIN_VERSION\s*=\s*'([^']+)'", open(os.path.join(SRC, 'su360_tour.rb')).read()).group(1)
+panel = open(os.path.join(SRC, 'su360_tour', 'ui', 'panel.html'), encoding='utf-8').read()
+if "PANEL_VERSION = '%s'" % ver not in panel:
+    sys.exit('PANEL_VERSION in panel.html must be ' + ver)
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as z:
     for root, _, files in os.walk(SRC):

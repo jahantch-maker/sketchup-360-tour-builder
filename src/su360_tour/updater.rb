@@ -137,7 +137,7 @@ module SU360Tour
         File.binwrite(file, body)
         Sketchup.install_from_archive(file)
         status.call("Version #{info['version']} installed. Restart SketchUp to use it.")
-        UI.messagebox("Version #{info['version']} is installed.\n\nPlease close and reopen SketchUp to finish the update.")
+        UI.messagebox("Version #{info['version']} is installed.\n\nPlease save your model, close EVERY SketchUp window and open SketchUp again to finish the update.")
       end
     end
   end
