@@ -1,6 +1,6 @@
 {
-  "version": "0.4.2",
+  "version": "0.4.3",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 42193,
-  "notes": "Ceiling and other layers you turn on now appear in the 360. New Layers setting: as on screen now, or as saved in each scene."
+  "size": 43036,
+  "notes": "Open client tour now opens reliably, or tells you what went wrong. Separate buttons to save the client tour (HTML) or the 360 photos."
 }
