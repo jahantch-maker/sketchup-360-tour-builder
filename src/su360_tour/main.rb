@@ -11,6 +11,7 @@ require File.join(SU360Tour::PLUGIN_DIR, 'capture')
 require File.join(SU360Tour::PLUGIN_DIR, 'updater')
 require File.join(SU360Tour::PLUGIN_DIR, 'tour')
 require File.join(SU360Tour::PLUGIN_DIR, 'passes')
+require File.join(SU360Tour::PLUGIN_DIR, 'model3d')
 
 module SU360Tour
   module App
@@ -109,6 +110,10 @@ module SU360Tour
       d.add_action_callback('chooseTourFile') { |_c| guard { choose_tour_file } }
       d.add_action_callback('tourChunk') do |_c, mode, idx, total, data|
         guard { tour_chunk(mode.to_s, idx.to_i, total.to_i, data.to_s) }
+      end
+      d.add_action_callback('contractorTour') { |_c, names| guard { start_contractor(Array(names)) } }
+      d.add_action_callback('textureChunk') do |_c, name, idx, total, data|
+        guard { texture_chunk(name.to_s, idx.to_i, total.to_i, data.to_s) }
       end
       d.add_action_callback('openFolder') { |_c| guard { open_file(@last_dir) if @last_dir } }
       d.add_action_callback('buildTourMeta') { |_c, names, mode| guard { build_tour_meta(Array(names), mode.to_s) } }
@@ -307,6 +312,7 @@ module SU360Tour
       yield
     rescue StandardError, ScriptError, NoMemoryError => e
       @buffers = {}
+      @contractor = nil
       puts "[360 Tour Builder] #{e.class}: #{e.message}\n#{Array(e.backtrace).first(8).join("\n")}"
       js_call('failed', { message: "#{e.message} (details are in the Ruby Console)" })
       UI.messagebox("360 Tour Builder could not finish.\n\n#{e.message}")
@@ -410,11 +416,11 @@ module SU360Tour
 
     # Fills the viewer template. data_json must already hold the images
     # as data URLs, so the page is one self-contained file.
-    def write_html(path, data_json)
+    def write_html(path, data_json, template = 'tour_template.html')
       pw = tour_password
       data_json = JSON.generate(encrypt_tour(data_json, pw)) unless pw.empty?
       json = data_json.gsub('</') { '<\/' }
-      tpl = File.read(File.join(PLUGIN_DIR, 'ui', 'tour_template.html'), encoding: 'UTF-8')
+      tpl = File.read(File.join(PLUGIN_DIR, 'ui', template), encoding: 'UTF-8')
       out = tpl.sub('__TOUR_DATA__') { json }.sub('__TOUR_TITLE__') { html_escape(model_title) }
       File.write(path, out)
     end
@@ -440,6 +446,10 @@ module SU360Tour
     end
 
     def build_tour_meta(names, mode)
+      js_call('tourMeta', tour_meta(names).merge(mode: mode))
+    end
+
+    def tour_meta(names)
       model = Sketchup.active_model
       pts = tour_points(names)
       links = Tour.links(model, pts).reject { |l| l[:removed] }
@@ -468,8 +478,7 @@ module SU360Tour
                       planW: plan ? plan[:w] : 0, planH: plan ? plan[:h] : 0 }
         end
       end
-      meta = {
-        mode: mode,
+      {
         floors: floors,
         points: pts.map do |p|
           { name: p[:name], room: p[:room], floor: p[:floor], floorLabel: Core.floor_label(p[:floor]),
@@ -479,7 +488,6 @@ module SU360Tour
         end,
         links: links.map { |l| { a: l[:a], b: l[:b], type: l[:type] } }
       }
-      js_call('tourMeta', meta)
     end
 
     # The finished tour arrives from the panel in chunks (images included).
@@ -502,6 +510,103 @@ module SU360Tour
         open_file(file)
         js_call('tourOpened', {})
       end
+    end
+
+    # ---------- contractor tour (real 3D model) ----------
+
+    # Asks for the file name, then works in small steps so SketchUp and the
+    # panel stay responsive: geometry, material pictures, floor plans, file.
+    def start_contractor(names)
+      model = Sketchup.active_model
+      analyze_all
+      names = names.select { |n| @infos[n] }
+      return UI.messagebox('Tick at least one scene first.') if names.empty?
+      file = UI.savepanel('Save the contractor tour', @last_dir || model_dir, "#{safe_file(model_title)} - Contractor Tour.html")
+      return unless file
+      file = file.tr('\\', '/')
+      file += '.html' unless file =~ /\.html?\z/i
+      # Inside an open group SketchUp reports positions differently.
+      nil while model.active_path && model.close_active
+      job = { file: file, names: names, model: model, images: [] }
+      @contractor = job
+      js_call('contractorStarted', {})
+      UI.start_timer(0.1, false) do
+        guard do
+          job[:export] = Model3D::Exporter.new(model)
+          contractor_geometry(job)
+        end
+      end
+    end
+
+    def contractor_geometry(job)
+      return unless @contractor.equal?(job)
+      if job[:export].step
+        contractor_texture(job)
+      else
+        js_call('updateStatus', { text: "Reading the 3D model... #{job[:export].percent}%" })
+        UI.start_timer(0.02, false) { guard { contractor_geometry(job) } }
+      end
+    end
+
+    # Writes the next material picture and lets the panel make it smaller.
+    def contractor_texture(job)
+      materials = job[:export].materials
+      i = job[:images].size
+      i += 1 while i < materials.size && materials[i].texture.nil?
+      return contractor_finish(job) if i >= materials.size
+      job[:images][i] = nil
+      js_call('updateStatus', { text: "Preparing material pictures... #{i + 1} of #{materials.size}" })
+      textured = materials.count(&:texture)
+      max = textured > 60 ? 512 : (textured > 25 ? 768 : 1024)
+      jpg = materials[i].texture.filename.to_s =~ /\.jpe?g\z/i
+      dir = File.join(Dir.tmpdir, 'su360_tour')
+      FileUtils.mkdir_p(dir)
+      path = File.join(dir, "material.#{jpg ? 'jpg' : 'png'}")
+      File.delete(path) if File.exist?(path)
+      data = ''
+      begin
+        materials[i].texture.write(path, true)
+        data = "data:image/#{jpg ? 'jpeg' : 'png'};base64,#{Base64.strict_encode64(File.binread(path))}"
+      rescue StandardError => e
+        puts "[360 Tour Builder] picture of #{materials[i].display_name} skipped: #{e.message}"
+      end
+      job[:waiting] = i
+      js_call('shrinkTexture', { index: i, max: max, data: data })
+    end
+
+    # A small picture comes back from the panel ('none' if it was unreadable:
+    # that material is then shown in its average colour).
+    def texture_chunk(name, idx, total, data)
+      whole = collect("texture#{name}", idx, total, data)
+      job = @contractor
+      return unless whole && job && job[:waiting] == name.to_i
+      job[:waiting] = nil
+      job[:images][name.to_i] = whole == 'none' ? nil : whole
+      UI.start_timer(0.01, false) { guard { contractor_texture(job) } }
+    end
+
+    def contractor_finish(job)
+      js_call('updateStatus', { text: 'Preparing arrows and floor plans...' })
+      raise 'Another model was opened. Please start again.' unless Sketchup.active_model == job[:model]
+      tour = tour_meta(job[:names])
+      # Free height above each point: up to 3 inches under the ceiling.
+      tour_points(job[:names]).zip(tour[:points]) do |p, out|
+        up = Core.first_hit_distance(job[:model], p[:eye], Z_AXIS, 3.m)
+        out[:maxHeight] = up ? (p[:eye].z - p[:floor_z] + up - 3).to_f.round(1) : nil
+      end
+      tour[:title] = model_title
+      tour[:standardHeight] = contractor_eye_height
+      tour[:model] = job[:export].result(job[:images])
+      write_html(job[:file], JSON.generate(tour), 'contractor_template.html')
+      @last_dir = File.dirname(job[:file])
+      @contractor = nil
+      js_call('contractorSaved', { html: job[:file], mb: (File.size(job[:file]) / 1_048_576.0).round(1) })
+      open_file(job[:file])
+    end
+
+    # Starting height in inches: the panel's eye height if it was set, else 5'6".
+    def contractor_eye_height
+      Sketchup.read_default('SU360Tour', 'eye_height_in', 66.0).to_f.round(1).clamp(12.0, 96.0)
     end
 
     # Opens a file or folder with its normal Windows program. A plain path is
