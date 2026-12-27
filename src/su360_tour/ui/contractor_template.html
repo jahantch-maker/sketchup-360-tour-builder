@@ -55,6 +55,14 @@
   #hThumb { position: absolute; left: 3px; width: 52px; height: 30px; margin-top: -15px; border-radius: 15px; background: #ff6a00; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
   #hTrack:focus-visible #hThumb { outline: 3px solid #fff; outline-offset: 2px; }
   #hReset { border: 1px solid rgba(255,255,255,.5); background: transparent; color: #fff; border-radius: 8px; font-size: 12px; min-height: 34px; width: 50px; cursor: pointer; padding: 0; }
+  #joy { position: fixed; left: 14px; bottom: 84px; width: 116px; height: 116px; border-radius: 50%; background: rgba(20,24,30,.38); border: 2px solid rgba(255,255,255,.55); touch-action: none; cursor: grab; z-index: 3; user-select: none; -webkit-user-select: none; transition: border-color .15s; }
+  #joy.stop { border-color: #ff6a00; }
+  #joy i { position: absolute; width: 0; height: 0; border: 6px solid transparent; opacity: .75; pointer-events: none; }
+  #joy i:nth-child(1) { left: 50px; top: 1px; border-bottom-color: #fff; }
+  #joy i:nth-child(2) { left: 50px; bottom: 1px; border-top-color: #fff; }
+  #joy i:nth-child(3) { top: 50px; left: 1px; border-right-color: #fff; }
+  #joy i:nth-child(4) { top: 50px; right: 1px; border-left-color: #fff; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,.78); box-shadow: 0 2px 6px rgba(0,0,0,.45); pointer-events: none; }
   #height, #panel { z-index: 3; }
   #panel { z-index: 4; }
   #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #15191f; font-size: 15px; z-index: 5; }
@@ -76,12 +84,13 @@
   </div>
   <button id="hReset" title="Back to normal eye height">Reset</button>
 </div>
+<div id="joy" title="Move (or use the W A S D keys)" aria-label="Move around the room"><i></i><i></i><i></i><i></i><div id="knob"></div></div>
 <div id="controls" class="glass">
   <button id="zin" title="Zoom in">+</button>
   <button id="zout" title="Zoom out">&minus;</button>
   <button id="fs" title="Full screen">&#x26F6;</button>
 </div>
-<div id="hint" class="glass">Drag to look around &middot; Pinch or scroll to zoom<br>Tap the arrows to walk &middot; Slide on the right to go up or down</div>
+<div id="hint" class="glass">Drag to look around &middot; Pinch or scroll to zoom<br>Joystick: move in the room &middot; Right slider: up or down<br>Arrows or &#9776;: go to another room</div>
 <div id="load">Opening the 3D model&hellip;</div>
 <div id="err"></div>
 <div id="lock"><form id="lockForm" class="glass">
@@ -324,6 +333,38 @@ var TOUR = __TOUR_DATA__;
       return g;
     });
 
+    // All triangles between two heights near a spot, as x y z of 3 corners each.
+    // Flat face-me pictures (people, plants) are left out: they block nothing.
+    self.collect = function (x, y, radius, z0, z1) {
+      var out = new Float32Array(90000), n = 0, v = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      M.instances.forEach(function (it, i) {
+        var d = defs[it[0]];
+        if (d.empty || it[2] >= 0) return;
+        var a = f32(M.matrices + i * 64, 16), c = d.center;
+        var R = d.radius * Math.max(Math.hypot(a[0], a[1], a[2]), Math.hypot(a[4], a[5], a[6]), Math.hypot(a[8], a[9], a[10]));
+        var cz = a[2] * c[0] + a[6] * c[1] + a[10] * c[2] + a[14];
+        var cx = a[0] * c[0] + a[4] * c[1] + a[8] * c[2] + a[12] - x, cy = a[1] * c[0] + a[5] * c[1] + a[9] * c[2] + a[13] - y;
+        if (cz + R < z0 || cz - R > z1 || Math.hypot(cx, cy) > R + radius) return;
+        M.defs[it[0]].p.forEach(function (p) {
+          var pos = f32(p.pos, p.n * 3), idx = new Uint32Array(bin, p.idx, p.count);
+          for (var t = 0; t < idx.length; t += 3) {
+            for (var k = 0; k < 3; k++) {
+              var o = idx[t + k] * 3, X = pos[o], Y = pos[o + 1], Z = pos[o + 2];
+              v[k * 3] = a[0] * X + a[4] * Y + a[8] * Z + a[12];
+              v[k * 3 + 1] = a[1] * X + a[5] * Y + a[9] * Z + a[13];
+              v[k * 3 + 2] = a[2] * X + a[6] * Y + a[10] * Z + a[14];
+            }
+            if (Math.max(v[2], v[5], v[8]) < z0 || Math.min(v[2], v[5], v[8]) > z1) continue;
+            if (Math.max(v[0], v[3], v[6]) < x - radius || Math.min(v[0], v[3], v[6]) > x + radius) continue;
+            if (Math.max(v[1], v[4], v[7]) < y - radius || Math.min(v[1], v[4], v[7]) > y + radius) continue;
+            if (n + 9 > out.length) { var big = new Float32Array(out.length * 2); big.set(out); out = big; }
+            out.set(v, n); n += 9;
+          }
+        });
+      });
+      return out.slice(0, n);
+    };
+
     // Turns a face-me component around its own upright axis.
     function facing(a, piv, eye, out, o) {
       var t = Math.atan2(eye[1] - piv[1], eye[0] - piv[0]) - piv[2], c = Math.cos(t), s = Math.sin(t);
@@ -409,6 +450,241 @@ var TOUR = __TOUR_DATA__;
     return self;
   }
 
+  // ---------- where the visitor can move ----------
+  // Works on the plan of one room. Obstacles are the outlines of everything
+  // cut at camera height. Three kinds of barrier are added that a camera-high
+  // cut does not show: door-sized openings, walls with a window opening at
+  // camera height, and the edge of the floor (stairs, balconies).
+  function Room(scene, x0, y0, floorZ) {
+    var REACH = 900, CELL = 3, KEEP = 18, DOOR = 54, WALL = 21, BUCKET = 36;
+    var tris = scene.collect(x0, y0, REACH, floorZ - 8, floorZ + 112);
+
+    // Outline of everything at one height: [x1, y1, x2, y2, ...]
+    function cut(height) {
+      var z = floorZ + height + 0.013, out = [];
+      for (var i = 0; i < tris.length; i += 9) {
+        var up = (tris[i + 2] >= z) + (tris[i + 5] >= z) + (tris[i + 8] >= z);
+        if (up === 0 || up === 3) continue;
+        var p = [];
+        for (var k = 0; k < 3; k++) {
+          var a = i + k * 3, b = i + (k + 1) % 3 * 3, za = tris[a + 2] - z, zb = tris[b + 2] - z;
+          if ((za < 0) === (zb < 0)) continue;
+          var t = za / (za - zb);
+          p.push(tris[a] + (tris[b] - tris[a]) * t, tris[a + 1] + (tris[b + 1] - tris[a + 1]) * t);
+        }
+        if (p.length === 4) out.push(p[0], p[1], p[2], p[3]);
+      }
+      return out;
+    }
+
+    // ---------- grid, turned to follow the main wall direction ----------
+    var mid = cut(60), votes = new Float32Array(90), turn = 0;
+    for (var i = 0; i < mid.length; i += 4) {
+      var ang = Math.atan2(mid[i + 3] - mid[i + 1], mid[i + 2] - mid[i]) * 180 / Math.PI;
+      votes[((Math.round(ang) % 90) + 90) % 90] += Math.hypot(mid[i + 2] - mid[i], mid[i + 3] - mid[i + 1]);
+    }
+    votes.forEach(function (v, k) { if (v > votes[turn]) turn = k; });
+    var ct = Math.cos(turn * Math.PI / 180), st = Math.sin(turn * Math.PI / 180);
+    var N = 2 * Math.ceil(REACH / CELL) + 1, H = (N - 1) / 2;
+    function gx(x, y) { return ((x - x0) * ct + (y - y0) * st) / CELL + H; }
+    function gy(x, y) { return (-(x - x0) * st + (y - y0) * ct) / CELL + H; }
+    function world(cx, cy) { var u = (cx - H) * CELL, v = (cy - H) * CELL; return [x0 + u * ct - v * st, y0 + u * st + v * ct]; }
+    function raster(segs) {
+      var g = new Uint8Array(N * N);
+      for (var i = 0; i < segs.length; i += 4) {
+        var ax = gx(segs[i], segs[i + 1]), ay = gy(segs[i], segs[i + 1]), bx = gx(segs[i + 2], segs[i + 3]), by = gy(segs[i + 2], segs[i + 3]);
+        var n = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 1.5) || 1;
+        for (var k = 0; k <= n; k++) {
+          var cx = Math.round(ax + (bx - ax) * k / n), cy = Math.round(ay + (by - ay) * k / n);
+          if (cx >= 0 && cy >= 0 && cx < N && cy < N) g[cy * N + cx] = 1;
+        }
+      }
+      return g;
+    }
+    function grow(g, r) {
+      var o = new Uint8Array(N * N);
+      for (var y = r; y < N - r; y++) for (var x = r; x < N - r; x++) {
+        if (!g[y * N + x]) continue;
+        for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) o[(y + dy) * N + x + dx] = 1;
+      }
+      return o;
+    }
+    function both(a, b) { return a.map(function (v, k) { return v && b[k] ? 1 : 0; }); }
+
+    // ---------- barriers ----------
+    var blocked = new Uint8Array(N * N);
+
+    // Door-sized openings: a gap between two walls that is no deeper than a
+    // wall is thick and gets wider on both sides.
+    var walls = both(raster(mid), grow(raster(cut(74)), 1));
+    var most = Math.round(DOOR / CELL), deep = Math.round(WALL / CELL);
+    function doors(at) { // at(along, row) -> cell index
+      function span(row, c) { // free cells around c in this row, or null if c is a wall
+        if (row < 0 || row >= N || walls[at(c, row)]) return null;
+        var a = c, b = c;
+        while (a > 0 && c - a <= most && !walls[at(a - 1, row)]) a--;
+        while (b < N - 1 && b - c <= most && !walls[at(b + 1, row)]) b++;
+        return b - a + 1;
+      }
+      for (var row = 1; row < N - 1; row++) {
+        var from = -1;
+        for (var c = 0; c < N; c++) {
+          if (!walls[at(c, row)]) continue;
+          var len = c - from - 1;
+          if (from >= 0 && len >= 4 && len <= most) {
+            var m = (from + c) >> 1, depth = 1, open = 0;
+            [-1, 1].forEach(function (dir) {
+              for (var k = 1; k <= deep; k++) {
+                var w = span(row + dir * k, m);
+                if (w === null) return;
+                if (w > len + 2) { open++; return; }
+                depth++;
+              }
+            });
+            if (open === 2 && depth <= deep) for (var x = from + 1; x < c; x++) blocked[at(x, row)] = 1;
+          }
+          from = c;
+        }
+      }
+    }
+    doors(function (c, row) { return row * N + c; });
+    doors(function (c, row) { return c * N + row; });
+    // A point that stands in a doorway opens that doorway.
+    var stack = [];
+    for (var sy = H - 1; sy <= H + 1; sy++) for (var sx = H - 1; sx <= H + 1; sx++) stack.push(sy * N + sx);
+    while (stack.length) {
+      var q = stack.pop();
+      if (!blocked[q]) continue;
+      blocked[q] = 0; stack.push(q - 1, q + 1, q - N, q + N);
+    }
+
+    // Walls with a window opening: solid near the floor and above the window.
+    var above = grow(raster(cut(88).concat(cut(100))), 1);
+    both(raster(cut(18)), above).forEach(function (v, k) { if (v) blocked[k] = 1; });
+
+    // Edge of the floor.
+    var floor = new Uint8Array(N * N);
+    for (i = 0; i < tris.length; i += 9) {
+      var a = [0, 3, 6].map(function (k) { return [gx(tris[i + k], tris[i + k + 1]), gy(tris[i + k], tris[i + k + 1]), tris[i + k + 2] - floorZ]; });
+      if (Math.max(Math.abs(a[0][2]), Math.abs(a[1][2]), Math.abs(a[2][2])) > 7.5) continue;
+      var area = (a[1][0] - a[0][0]) * (a[2][1] - a[0][1]) - (a[2][0] - a[0][0]) * (a[1][1] - a[0][1]);
+      if (Math.abs(area) < 1e-6) continue;
+      var y1 = Math.max(0, Math.ceil(Math.min(a[0][1], a[1][1], a[2][1]))), y2 = Math.min(N - 1, Math.floor(Math.max(a[0][1], a[1][1], a[2][1])));
+      for (var fy = y1; fy <= y2; fy++) {
+        var lo = Infinity, hi = -Infinity;
+        for (var e = 0; e < 3; e++) {
+          var p = a[e], r = a[(e + 1) % 3];
+          if (p[1] === r[1] || (p[1] < fy && r[1] < fy) || (p[1] > fy && r[1] > fy)) continue;
+          var xx = p[0] + (r[0] - p[0]) * (fy - p[1]) / (r[1] - p[1]);
+          lo = Math.min(lo, xx); hi = Math.max(hi, xx);
+        }
+        for (var fx = Math.max(0, Math.ceil(lo)); fx <= Math.min(N - 1, hi); fx++) floor[fy * N + fx] = 1;
+      }
+    }
+    floor = grow(floor, 2);
+    if (floor[H * N + H]) {
+      for (i = N; i < N * N - N; i++) if (!floor[i] && (floor[i - 1] || floor[i + 1] || floor[i - N] || floor[i + N])) blocked[i] = 1;
+    }
+    var fixed = [];
+    blocked.forEach(function (v, k) { if (v) { var w = world(k % N, Math.floor(k / N)); fixed.push(w[0], w[1], w[0], w[1]); } });
+
+    // ---------- obstacles at the current camera height, in buckets ----------
+    var solid = [], buckets = {}, level = null, self = {};
+    function key(x, y) { return Math.floor((x - x0) / BUCKET) * 4096 + Math.floor((y - y0) / BUCKET); }
+    function put(s, own) {
+      for (var i = 0; i < s.length; i += 4) {
+        var seg = [s[i], s[i + 1], s[i + 2], s[i + 3], own], X1 = Math.min(seg[0], seg[2]), Y1 = Math.min(seg[1], seg[3]);
+        for (var bx = Math.floor((X1 - x0) / BUCKET); bx <= Math.floor((Math.max(seg[0], seg[2]) - x0) / BUCKET); bx++)
+          for (var by = Math.floor((Y1 - y0) / BUCKET); by <= Math.floor((Math.max(seg[1], seg[3]) - y0) / BUCKET); by++) {
+            var k = bx * 4096 + by;
+            (buckets[k] = buckets[k] || []).push(seg);
+          }
+      }
+    }
+    self.setHeight = function (h) {
+      h = Math.round(h);
+      if (h === level) return;
+      level = h; buckets = {};
+      solid = cut(h - 3).concat(cut(h), cut(h + 3));
+      put(solid, true); put(fixed, false);
+    };
+    function near(x, y, f) {
+      for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) (buckets[key(x + i * BUCKET, y + j * BUCKET)] || []).forEach(f);
+    }
+    // Distance to the closest obstacle (up to 36 inches) and the way back from it.
+    self.clearance = function (x, y) {
+      var best = { d: BUCKET, x: 0, y: 0 };
+      near(x, y, function (s) {
+        var ux = s[2] - s[0], uy = s[3] - s[1], l = ux * ux + uy * uy;
+        var t = l ? Math.max(0, Math.min(1, ((x - s[0]) * ux + (y - s[1]) * uy) / l)) : 0;
+        var dx = x - s[0] - ux * t, dy = y - s[1] - uy * t, d = Math.hypot(dx, dy);
+        if (d < best.d) best = { d: d, x: dx / (d || 1), y: dy / (d || 1) };
+      });
+      return best;
+    };
+    function ahead(x, y, dx, dy) {
+      var best = BUCKET;
+      near(x, y, function (s) {
+        var ux = s[2] - s[0], uy = s[3] - s[1], wx = s[0] - x, wy = s[1] - y, t;
+        if (!ux && !uy) { t = wx * dx + wy * dy; if (Math.abs(wx * dy - wy * dx) > 2) return; }
+        else {
+          var det = dx * uy - dy * ux;
+          if (Math.abs(det) < 1e-9) return;
+          var k = (wx * dy - wy * dx) / det;
+          if (k < 0 || k > 1) return;
+          t = (wx * uy - wy * ux) / det;
+        }
+        if (t > 0 && t < best) best = t;
+      });
+      return best;
+    }
+    // Free when far enough from everything. Between two close walls the full
+    // distance does not fit, so there the middle is allowed.
+    function free(x, y, now) {
+      var c = self.clearance(x, y);
+      if (c.d >= KEEP || c.d > now.d + 0.01) return true;
+      if (c.d < 8) return false;
+      var width = c.d + ahead(x, y, c.x, c.y);
+      return width < KEEP * 2 && c.d >= width / 2 - 3;
+    }
+    // Moves by (dx, dy); slides along a wall when the straight way is closed.
+    self.step = function (x, y, dx, dy) {
+      var now = self.clearance(x, y), turns = [0, 20, -20, 40, -40, 60, -60, 80, -80];
+      for (var i = 0; i < turns.length; i++) {
+        var t = turns[i] * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+        var nx = x + (dx * c - dy * s) * c, ny = y + (dx * s + dy * c) * c;
+        if (free(nx, ny, now)) return [nx, ny];
+      }
+      return null;
+    };
+    // True when nothing at camera height stands between two spots.
+    self.clear = function (ax, ay, bx, by) {
+      var dx = bx - ax, dy = by - ay;
+      for (var i = 0; i < solid.length; i += 4) {
+        var ux = solid[i + 2] - solid[i], uy = solid[i + 3] - solid[i + 1], det = dx * uy - dy * ux;
+        if (Math.abs(det) < 1e-9) continue;
+        var wx = solid[i] - ax, wy = solid[i + 1] - ay, t = (wx * uy - wy * ux) / det, k = (wx * dy - wy * dx) / det;
+        if (t > 0 && t < 1 && k >= 0 && k <= 1) return false;
+      }
+      return true;
+    };
+    // Lowest and highest camera height at a spot, 3 inches off anything there.
+    self.range = function (x, y, h) {
+      var lo = -Infinity, hi = Infinity;
+      for (var i = 0; i < tris.length; i += 9) {
+        var ax = tris[i], ay = tris[i + 1], bx = tris[i + 3], by = tris[i + 4], cx = tris[i + 6], cy = tris[i + 7];
+        var det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if (Math.abs(det) < 1e-6) continue;
+        var u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        var z = u * tris[i + 2] + v * tris[i + 5] + (1 - u - v) * tris[i + 8] - floorZ;
+        if (z > h) hi = Math.min(hi, z - 3); else lo = Math.max(lo, z + 3);
+      }
+      return [lo, hi];
+    };
+    return self;
+  }
+
   function start(T) {
     var cv = $('pano'), scene = Scene(cv, T.model);
     var H_MIN = 12, H_MAX = 96, H_STD = T.standardHeight;
@@ -419,7 +695,7 @@ var TOUR = __TOUR_DATA__;
       p.az = Math.atan2(p.heading[0], p.heading[1]); // clockwise from +Y
     });
     var view = { yaw: 0, pitch: 0, fov: 80 }, want = H_STD, interacted = false;
-    var eye = [0, 0, 0], limit = H_MAX;
+    var eye = [0, 0, 0], limit = H_MAX, low = H_MIN, room = null, space = 36;
     var current = -1, floorShown = pts.length ? pts[0].floor : 0, arrows = [];
 
     function floorLabel(f) { for (var i = 0; i < floors.length; i++) if (floors[i].index === f) return floors[i].label; return 'Floor ' + f; }
@@ -435,9 +711,11 @@ var TOUR = __TOUR_DATA__;
     // ---------- drawing (only when something changed) ----------
     var asked = false;
     function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
+    // Close to a wall a very wide view looks distorted, so it is limited there.
+    function widest() { return 68 + 42 * Math.max(0, Math.min(1, (space - 18) / 18)); }
     function camera() {
       var a = view.yaw, p = view.pitch, ca = Math.cos(a), sa = Math.sin(a), cp = Math.cos(p), sp = Math.sin(p);
-      return { eye: eye, fwd: [cp * sa, cp * ca, sp], right: [ca, -sa, 0], up: [-sp * sa, -sp * ca, cp], th: Math.tan(view.fov * Math.PI / 360) };
+      return { eye: eye, fwd: [cp * sa, cp * ca, sp], right: [ca, -sa, 0], up: [-sp * sa, -sp * ca, cp], th: Math.tan(Math.min(view.fov, widest()) * Math.PI / 360) };
     }
     function paint() {
       asked = false;
@@ -454,7 +732,7 @@ var TOUR = __TOUR_DATA__;
     window.addEventListener('resize', draw);
 
     // ---------- camera height ----------
-    function height() { return Math.min(want, limit); }
+    function height() { return Math.max(low, Math.min(want, limit)); }
     function feet(inches) { var i = Math.round(inches); return Math.floor(i / 12) + "'-" + (i % 12) + '"'; }
     function place(inches) { return (H_MAX - inches) / (H_MAX - H_MIN) * 100 + '%'; }
     function showHeight() {
@@ -464,8 +742,23 @@ var TOUR = __TOUR_DATA__;
     }
     function setHeight(inches) {
       want = Math.max(H_MIN, Math.min(H_MAX, inches));
-      if (current >= 0 && !moving) eye[2] = pts[current].floorZ + height();
+      if (current >= 0 && !moving) {
+        eye[2] = pts[current].floorZ + height();
+        if (room) { room.setHeight(height()); keepOff(); }
+      }
       showHeight(); draw();
+    }
+    // Going up or down beside a shelf or table must not leave the camera touching it.
+    function keepOff() {
+      var c = room.clearance(eye[0], eye[1]);
+      if (c.d < 6) { eye[0] += c.x * (6 - c.d); eye[1] += c.y * (6 - c.d); }
+      space = room.clearance(eye[0], eye[1]).d;
+    }
+    // What is above and below the spot where the visitor stands now.
+    function heightRange() {
+      if (!room) return;
+      var r = room.range(eye[0], eye[1], height());
+      low = Math.max(H_MIN, Math.min(H_MAX, r[0])); limit = Math.max(low, Math.min(H_MAX, r[1]));
     }
     $('hStd').style.top = place(H_STD);
     $('hReset').textContent = feet(H_STD);
@@ -473,7 +766,7 @@ var TOUR = __TOUR_DATA__;
     var sliding = false;
     function slide(e) {
       var b = $('hTrack').getBoundingClientRect();
-      setHeight(Math.min(limit, Math.round(H_MAX - (e.clientY - b.top) / b.height * (H_MAX - H_MIN))));
+      setHeight(Math.max(low, Math.min(limit, Math.round(H_MAX - (e.clientY - b.top) / b.height * (H_MAX - H_MIN)))));
     }
     $('hTrack').addEventListener('pointerdown', function (e) { firstTouch(); sliding = true; $('hTrack').setPointerCapture(e.pointerId); slide(e); });
     $('hTrack').addEventListener('pointermove', function (e) { if (sliding) slide(e); });
@@ -490,27 +783,33 @@ var TOUR = __TOUR_DATA__;
       arrows = [];
       var p = pts[current];
       neighbours(current).forEach(function (n) {
-        var q = pts[n.j], dx = q.xy[0] - p.xy[0], dy = q.xy[1] - p.xy[1], dist = Math.hypot(dx, dy) || 1;
-        var label = q.room, reach = Math.max(63, Math.min(dist, 197));
-        if (q.floor !== p.floor) { label = (q.floorZ > p.floorZ ? 'Up to ' : 'Down to ') + floorLabel(q.floor); reach = 110; }
+        var q = pts[n.j], label = q.room, stairs = q.floor !== p.floor;
+        if (stairs) label = (q.floorZ > p.floorZ ? 'Up to ' : 'Down to ') + floorLabel(q.floor);
         var el = document.createElement('div');
         el.className = 'arrow';
         el.innerHTML = '<div class="hit"><div class="chev"><svg viewBox="0 0 60 60"><path d="M30 6 L54 44 L30 34 L6 44 Z" fill="rgba(255,255,255,.92)" stroke="rgba(0,0,0,.45)" stroke-width="2"/></svg></div></div><div class="lab">' + esc(label) + '</div>';
-        el.querySelector('.hit').onclick = function (e) { e.stopPropagation(); firstTouch(); go(n.j, view.yaw, n.type === 'sight' || n.type === 'manual'); };
+        el.querySelector('.hit').onclick = function (e) { e.stopPropagation(); firstTouch(); go(n.j, view.yaw, canWalk(n)); };
         $('arrows').appendChild(el);
-        arrows.push({ el: el, az: Math.atan2(dx, dy), at: [p.xy[0] + dx / dist * reach, p.xy[1] + dy / dist * reach, p.floorZ] });
+        arrows.push({ el: el, to: q.xy, floorZ: p.floorZ, stairs: stairs });
       });
+    }
+    // Walk only if the way from here is open; the visitor may have moved.
+    function canWalk(n) {
+      if (n.type !== 'sight' && n.type !== 'manual') return false;
+      return !room || room.clear(eye[0], eye[1], pts[n.j].xy[0], pts[n.j].xy[1]);
     }
     function placeArrows(c) {
       var W = cv.clientWidth, H = cv.clientHeight;
       arrows.forEach(function (a) {
-        var d = [a.at[0] - eye[0], a.at[1] - eye[1], a.at[2] - eye[2]];
+        var dx = a.to[0] - eye[0], dy = a.to[1] - eye[1], dist = Math.hypot(dx, dy) || 1;
+        var reach = (a.stairs ? 110 : Math.max(63, Math.min(dist, 197))) / dist;
+        var d = [dx * reach, dy * reach, a.floorZ - eye[2]];
         var z = d[0] * c.fwd[0] + d[1] * c.fwd[1] + d[2] * c.fwd[2];
         if (moving || z < 5) { a.el.style.display = 'none'; return; }
         var x = (d[0] * c.right[0] + d[1] * c.right[1]) / (z * c.th * W / H), y = (d[0] * c.up[0] + d[1] * c.up[1] + d[2] * c.up[2]) / (z * c.th);
         a.el.style.display = '';
         a.el.style.left = (x + 1) / 2 * W + 'px'; a.el.style.top = (1 - y) / 2 * H + 'px';
-        a.el.querySelector('.chev').style.transform = 'rotateX(58deg) rotateZ(' + (a.az - view.yaw) * 180 / Math.PI + 'deg)';
+        a.el.querySelector('.chev').style.transform = 'rotateX(58deg) rotateZ(' + (Math.atan2(dx, dy) - view.yaw) * 180 / Math.PI + 'deg)';
       });
     }
 
@@ -551,7 +850,9 @@ var TOUR = __TOUR_DATA__;
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
     window.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       var s = 0.08;
+      if (KEYS[e.code]) { keys[e.code] = true; firstTouch(); wake(); return; }
       if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
       else if (e.key === 'ArrowUp') view.pitch = Math.min(1.55, view.pitch + s);
       else if (e.key === 'ArrowDown') view.pitch = Math.max(-1.55, view.pitch - s);
@@ -561,6 +862,62 @@ var TOUR = __TOUR_DATA__;
       firstTouch(); draw();
     });
 
+    // ---------- joystick: moving inside the room ----------
+    var KEYS = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, SPEED = 50; // inches per second
+    var keys = {}, stick = null, speed = [0, 0], running = false, lastTime = 0;
+    window.addEventListener('keyup', function (e) { delete keys[e.code]; });
+    window.addEventListener('blur', function () { keys = {}; releaseStick(); });
+    function pushed() { // right and forward, together at most 1
+      var v = stick ? stick.slice() : [0, 0];
+      Object.keys(keys).forEach(function (k) { v[0] += KEYS[k][0]; v[1] += KEYS[k][1]; });
+      var l = Math.hypot(v[0], v[1]);
+      return l > 1 ? [v[0] / l, v[1] / l] : v;
+    }
+    function moveStick(e) {
+      var b = $('joy').getBoundingClientRect(), R = b.width / 2 - 20;
+      var x = (e.clientX - b.left - b.width / 2) / R, y = (e.clientY - b.top - b.height / 2) / R, l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; l = 1; }
+      $('knob').style.transform = 'translate(' + x * R + 'px,' + y * R + 'px)';
+      var k = l < 0.12 ? 0 : l; // a resting thumb does not move; further out is faster
+      stick = [x * k, -y * k];
+      wake();
+    }
+    function releaseStick() { stick = null; $('knob').style.transform = ''; }
+    $('joy').addEventListener('pointerdown', function (e) { e.preventDefault(); firstTouch(); $('joy').setPointerCapture(e.pointerId); moveStick(e); });
+    $('joy').addEventListener('pointermove', function (e) { if (stick) moveStick(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { $('joy').addEventListener(n, releaseStick); });
+    function wake() { if (!running) { running = true; lastTime = performance.now(); requestAnimationFrame(roll); } }
+    function roll(now) {
+      var dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000)), p = pushed(), ease = 1 - Math.exp(-dt * 9), wants = p[0] || p[1];
+      lastTime = now;
+      if (moving || !room) speed = [0, 0];
+      else {
+        speed = speed.map(function (v, k) { return v + (p[k] * SPEED - v) * ease; });
+        var dist = Math.hypot(speed[0], speed[1]) * dt;
+        if (dist > 0.002) {
+          var c = Math.cos(view.yaw), s = Math.sin(view.yaw);
+          var to = room.step(eye[0], eye[1], (speed[0] * c + speed[1] * s) * dt, (-speed[0] * s + speed[1] * c) * dt);
+          if (to) { eye[0] = to[0]; eye[1] = to[1]; space = room.clearance(eye[0], eye[1]).d; draw(); }
+          $('joy').classList.toggle('stop', !to && !!wants);
+        }
+      }
+      if (wants || Math.hypot(speed[0], speed[1]) > 0.5) { requestAnimationFrame(roll); return; }
+      running = false; speed = [0, 0];
+      $('joy').classList.remove('stop');
+      if (room && !moving) { heightRange(); showHeight(); }
+    }
+    // Reading the room takes a moment, so it starts after the new view is shown.
+    function readRoom(i) {
+      room = null;
+      setTimeout(function () {
+        if (current !== i || moving) return;
+        var p = pts[i], r = new Room(scene, p.xy[0], p.xy[1], p.floorZ);
+        r.setHeight(height());
+        room = r; space = r.clearance(eye[0], eye[1]).d;
+        heightRange(); eye[2] = p.floorZ + height(); showHeight(); draw();
+      }, 60);
+    }
+
     // ---------- rooms, floor plan ----------
     var labels = {}, seen = {}, idx = {};
     pts.forEach(function (p) { var k = p.floor + '|' + p.room; seen[k] = (seen[k] || 0) + 1; });
@@ -569,7 +926,7 @@ var TOUR = __TOUR_DATA__;
       idx[k] = (idx[k] || 0) + 1;
       labels[i] = seen[k] > 1 ? p.room + ' (' + idx[k] + ')' : p.room;
     });
-    var coneSvg = '<svg viewBox="-35 -35 70 70"><path d="M0 0 L33 -16 A37 37 0 0 1 33 16 Z" fill="rgba(255,106,0,.45)"/></svg>';
+    var coneSvg = '<svg viewBox="-35 -35 70 70"><path d="M0 0 L33 -16 A37 37 0 0 1 33 16 Z" fill="rgba(255,106,0,.45)"/><circle r="6" fill="#ff6a00" stroke="#fff" stroke-width="2"/></svg>';
     function renderMenu() {
       $('tabs').style.display = floors.length > 1 ? '' : 'none';
       $('tabs').innerHTML = floors.map(function (f) {
@@ -581,10 +938,11 @@ var TOUR = __TOUR_DATA__;
         pts.forEach(function (p, i) {
           if (p.floor !== floorShown || !p.uv) return;
           var st = 'left:' + (p.uv[0] * 100) + '%;top:' + (p.uv[1] * 100) + '%';
-          if (i === current) h += '<div class="cone" id="cone" style="' + st + '">' + coneSvg + '</div>';
           h += '<div class="dot' + (i === current ? ' on' : '') + '" data-i="' + i + '" title="' + esc(labels[i]) + '" style="' + st + '"></div>';
         });
       }
+      planMap = fo && fo.planUv;
+      if (h && planMap && current >= 0 && pts[current].floor === floorShown) h += '<div class="cone" id="cone">' + coneSvg + '</div>';
       $('plan').innerHTML = h; $('plan').style.display = h ? '' : 'none';
       $('rooms').innerHTML = pts.map(function (p, i) {
         return p.floor !== floorShown ? '' : '<button class="room' + (i === current ? ' on' : '') + '" data-i="' + i + '">' + esc(labels[i]) + '</button>';
@@ -597,7 +955,13 @@ var TOUR = __TOUR_DATA__;
       });
       updateCone();
     }
-    function updateCone() { var c = $('cone'); if (c) c.style.transform = 'rotate(' + (view.yaw * 180 / Math.PI - 90) + 'deg)'; }
+    var planMap = null; // plan position of (0, 0) and of (1000, 1000) inches
+    function updateCone() {
+      var c = $('cone');
+      if (!c) return;
+      ['left', 'top'].forEach(function (side, k) { c.style[side] = (planMap[0][k] + (planMap[1][k] - planMap[0][k]) * eye[k] / 1000) * 100 + '%'; });
+      c.style.transform = 'rotate(' + (view.yaw * 180 / Math.PI - 90) + 'deg)';
+    }
     function togglePanel(show) {
       $('panel').classList.toggle('hidden', !show);
       $('height').classList.toggle('beside', show); // both sit on the right side
@@ -608,10 +972,11 @@ var TOUR = __TOUR_DATA__;
     function arrive(i, yaw) {
       var p = pts[i];
       moving = false; current = i; floorShown = p.floor; view.yaw = yaw;
+      low = H_MIN; space = 36;
       limit = p.maxHeight ? Math.max(H_MIN, Math.min(H_MAX, p.maxHeight)) : H_MAX;
       eye = [p.xy[0], p.xy[1], p.floorZ + height()];
       $('roomName').textContent = (floors.length > 1 ? floorLabel(p.floor) + ' \u00B7 ' : '') + labels[i];
-      renderMenu(); buildArrows(); showHeight(); draw();
+      renderMenu(); buildArrows(); showHeight(); draw(); readRoom(i);
     }
     // Points that see each other are joined by a short walk; others by a fade.
     function go(i, yaw, walk) {
