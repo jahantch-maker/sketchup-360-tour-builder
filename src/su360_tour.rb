@@ -6,15 +6,16 @@ require 'extensions.rb'
 
 module SU360Tour
   PLUGIN_NAME    = '360 Tour Builder'.freeze
-  PLUGIN_VERSION = '0.4.4'.freeze
+  PLUGIN_VERSION = '0.4.5'.freeze
   PLUGIN_DIR     = File.join(File.dirname(__FILE__), 'su360_tour').freeze
 
-  unless file_loaded?(__FILE__)
+  # Runs once per SketchUp session, also when an update reloads this file.
+  unless @registered
     ext = SketchupExtension.new(PLUGIN_NAME, File.join(PLUGIN_DIR, 'main'))
     ext.description = 'Place 360 points, check scenes, and stitch 360 panoramas for a Street View style tour.'
     ext.version     = PLUGIN_VERSION
     ext.creator     = 'Jahanzaib'
     Sketchup.register_extension(ext, true)
-    file_loaded(__FILE__)
+    @registered = true
   end
 end
