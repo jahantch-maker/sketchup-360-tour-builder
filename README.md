@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.4.3)
+# 360 Tour Builder for SketchUp (version 0.4.4)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -37,6 +37,6 @@ Click **Update** in the panel (or Extensions > 360 Tour Builder > Check for upda
 The panel also checks quietly once each time SketchUp starts.
 
 ## Making a release (developer)
-1. Raise `PLUGIN_VERSION` in `src/su360_tour.rb`.
+1. Raise `PLUGIN_VERSION` in `src/su360_tour.rb` and `PANEL_VERSION` in `src/su360_tour/ui/panel.html`.
 2. Run `python build.py "What's new"`, which rebuilds `dist/su360_tour_builder.rbz` and `version.json`.
 3. Commit and push to `main`.
