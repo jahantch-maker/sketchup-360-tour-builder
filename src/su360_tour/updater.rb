@@ -11,7 +11,9 @@ module SU360Tour
   module Updater
     REPO    = 'jahantch-maker/sketchup-360-tour-builder'.freeze
     BRANCH  = 'main'.freeze
-    RAW     = "https://raw.githubusercontent.com/#{REPO}/#{BRANCH}".freeze
+    RAW     = "https://raw.githubusercontent.com/#{REPO}".freeze
+    HEAD    = "https://api.github.com/repos/#{REPO}/git/ref/heads/#{BRANCH}".freeze
+    LOADED  = PLUGIN_VERSION # version of the code that is running now
     TIMEOUT = 8 # seconds to wait for SketchUp's downloader
 
     module_function
@@ -54,7 +56,7 @@ module SU360Tour
             if code == 200
               finish.call(res.body.to_s.dup.force_encoding('BINARY'), nil)
             else
-              UI.start_timer(0, false) { fallback(full, finish) }
+              SU360Tour.later(0) { fallback(full, finish) }
             end
           end
           started = true
@@ -64,7 +66,7 @@ module SU360Tour
       end
 
       if started
-        UI.start_timer(TIMEOUT, false) do
+        SU360Tour.later(TIMEOUT) do
           unless done
             log("No answer after #{TIMEOUT}s, trying plain Ruby download")
             fallback(full, finish)
@@ -99,8 +101,22 @@ module SU360Tour
     def check(silent = false, &status)
       status ||= proc { |_s| }
       status.call('Checking for updates...')
-      log("Checking #{RAW}/version.json (installed: #{PLUGIN_VERSION})")
-      fetch("#{RAW}/version.json") do |body, err|
+      latest_base { |base| check_version(base, silent, status) }
+    end
+
+    # GitHub can serve an old copy of a branch's files for 5 minutes, but never
+    # of a given commit. So ask for the newest commit first; if that fails, use
+    # the branch.
+    def latest_base
+      fetch(HEAD) do |body, _err|
+        sha = body.to_s[/"sha"\s*:\s*"(\h{40})"/, 1]
+        yield "#{RAW}/#{sha || BRANCH}"
+      end
+    end
+
+    def check_version(base, silent, status)
+      log("Checking #{base}/version.json (installed: #{PLUGIN_VERSION})")
+      fetch("#{base}/version.json") do |body, err|
         if body.nil?
           status.call("Could not check for updates: #{err}")
           UI.messagebox("Could not check for updates.\n\n#{err}\n\nDetails are in Window > Ruby Console.") unless silent
@@ -114,7 +130,7 @@ module SU360Tour
           msg = "360 Tour Builder #{remote} is available (you have #{PLUGIN_VERSION}).\n\n"
           msg << "What's new:\n#{info['notes']}\n\n" unless info['notes'].to_s.empty?
           msg << "The panel will close and reopen. Save any 360s you want to keep first.\n\nInstall it now?"
-          download_and_install(info, status) if UI.messagebox(msg, MB_YESNO) == IDYES
+          download_and_install(base, info, status) if UI.messagebox(msg, MB_YESNO) == IDYES
         else
           status.call("You have the latest version (#{PLUGIN_VERSION}).")
           UI.messagebox("You have the latest version (#{PLUGIN_VERSION}).") unless silent
@@ -125,6 +141,7 @@ module SU360Tour
     # Replaces the running code with the files just installed, so SketchUp does
     # not have to be restarted.
     def reload(version)
+      return if LOADED == version # already done
       Sketchup.active_model.select_tool(nil)
       App.close_panel
       verbose = $VERBOSE
@@ -138,17 +155,16 @@ module SU360Tour
         $VERBOSE = verbose
       end
       raise "still running #{PLUGIN_VERSION}" unless PLUGIN_VERSION == version
-      App.show_panel
-      UI.messagebox("Version #{version} is installed and running. No restart needed.")
+      App.show_panel("Version #{version} is installed and running. No restart needed.")
     rescue StandardError, ScriptError => e
       log("Reload failed: #{e.class}: #{e.message}")
       UI.messagebox("Version #{version} is installed.\n\nPlease save your model, close EVERY SketchUp window and open SketchUp again to finish the update.")
     end
 
-    def download_and_install(info, status)
+    def download_and_install(base, info, status)
       path = info['rbz'] || 'dist/su360_tour_builder.rbz'
       status.call('Downloading the update...')
-      fetch("#{RAW}/#{path}") do |body, err|
+      fetch("#{base}/#{path}") do |body, err|
         expected = info['size'].to_i
         if body.nil? || body[0, 2] != 'PK' || (expected > 0 && body.bytesize != expected)
           log("Download problem: #{err} size=#{body ? body.bytesize : 0} expected=#{expected}")
@@ -160,7 +176,7 @@ module SU360Tour
         File.binwrite(file, body)
         Sketchup.install_from_archive(file)
         # Reload outside the panel's own callback, because the panel is closed.
-        UI.start_timer(0.1, false) { reload(info['version']) }
+        SU360Tour.later(0.1) { reload(info['version']) }
       end
     end
   end
