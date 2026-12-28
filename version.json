@@ -1,6 +1,6 @@
 {
-  "version": "0.7.2",
+  "version": "0.8.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 82664,
-  "notes": "Contractor tour: one-touch sizes. Hold a finger on a line to measure the whole line, or on a wall, floor or ceiling for the clear distance."
+  "size": 102606,
+  "notes": "Contractor tour: tap a wall to see its front elevation, or see the room from above, both flat and without perspective, with sizes of walls, openings and furniture. Pillars and partitions can be hidden. An eraser removes single sizes, and sizes no longer cover each other."
 }

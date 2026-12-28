@@ -47,18 +47,23 @@
   .key select option { color: #111; background: #fff; }
   .key:focus-within { outline: 2px solid rgba(255,255,255,.7); outline-offset: -2px; }
   .key:focus:not(:focus-visible), .key.pick:focus-within { outline: 0; }
-  #measure svg, #fs svg { width: 23px; height: 23px; margin: auto; }
-  #measure.on { background: #e02b2b; }
+  #measure svg, #fs svg, #wall svg { width: 23px; height: 23px; margin: auto; }
+  #measure.on, #wall.on { background: #e02b2b; }
   /* the tools of the measure button: a red bubble that points to it */
-  #tools { position: fixed; right: 12px; bottom: 77px; z-index: 3; padding: 6px; border-radius: 14px; visibility: hidden; background: rgba(122, 22, 26, .84); border: 1px solid rgba(255, 150, 145, .55); box-shadow: 0 3px 12px rgba(0,0,0,.35); }
-  #tools.open { visibility: visible; }
-  #tail { position: absolute; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: rgb(122, 22, 26); border: solid rgba(255, 150, 145, .55); border-width: 0 1px 1px 0; border-bottom-right-radius: 3px; }
-  #tools .row { display: flex; gap: 4px; }
-  #tools .key { flex: 1; background: rgba(255, 255, 255, .13); }
-  #tools .key:hover { background: rgba(255, 255, 255, .22); }
+  .tools { position: fixed; right: 12px; bottom: 77px; z-index: 3; padding: 6px; border-radius: 14px; visibility: hidden; background: rgba(122, 22, 26, .84); border: 1px solid rgba(255, 150, 145, .55); box-shadow: 0 3px 12px rgba(0,0,0,.35); }
+  .tools.open { visibility: visible; }
+  .tail { position: absolute; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: rgb(122, 22, 26); border: solid rgba(255, 150, 145, .55); border-width: 0 1px 1px 0; border-bottom-right-radius: 3px; }
+  .tools .row { display: flex; gap: 4px; }
+  .tools .key { flex: 1; background: rgba(255, 255, 255, .13); }
+  .tools .key:hover { background: rgba(255, 255, 255, .22); }
   .pick { display: flex; flex-direction: column; justify-content: center; }
-  #barText { font-size: 11.5px; text-align: center; padding: 1px 4px 6px; white-space: nowrap; }
-  .measuring #panel { max-height: calc(100% - 230px); }
+  .tools .key.lit { background: #fff; color: #8c1a1e; }
+  .barText { font-size: 11.5px; text-align: center; padding: 1px 4px 6px; white-space: nowrap; }
+  .measuring #panel, .walls #panel { max-height: calc(100% - 230px); }
+  .flat #joy, .flat #arrows { display: none; }
+  #wallTools .key { min-width: 48px; }
+  @media (max-width: 350px) { #wallTools .key { min-width: 0; width: 44px; } #wallTools .row { gap: 3px; } }
+  .walls:not(.flat) #pano { cursor: pointer; }
   #hint { z-index: 1; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 20px; font-size: 14px; text-align: center; pointer-events: none; transition: opacity .6s; }
   #err { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: #ddd; }
   #lock { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #15191f; }
@@ -85,7 +90,7 @@
     #controls .row { gap: 1px; }
     .key { width: 40px; }
     body #joy { left: 8px; }
-    #tools { right: 10px; }
+    .tools { right: 10px; }
     #panel, .measuring #panel { max-height: calc(100% - 230px); }
   }
   @media (max-width: 350px) { body #joy { transform: scale(.7); transform-origin: left bottom; } }
@@ -108,10 +113,12 @@
   .size i.white { color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.75), 0 0 6px rgba(0,0,0,.5); }
   .size small { display: block; font-size: .78em; font-weight: 500; }
   .measuring .size.done { pointer-events: auto; cursor: pointer; }
+  .erasing .size.done { pointer-events: none; }
   .size button { display: none; position: absolute; left: 100%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 6px; border: 2px solid #fff; border-radius: 50%; background: #c62828; color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
   .size.back button { left: auto; right: 100%; margin: -17px 6px 0 0; }
   .measuring .size.on { outline: 2px solid #ff6a00; outline-offset: 3px; border-radius: 3px; }
   .measuring .size.on button { display: block; }
+  .size.hot i { color: #e00; text-shadow: 0 0 3px #fff, 0 0 5px #fff; }
   .measuring #arrows { display: none; }
   .measuring #pano { cursor: crosshair; }
   #loupe { position: fixed; width: 132px; height: 132px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 3px 12px rgba(0,0,0,.5); display: none; pointer-events: none; z-index: 4; background: #ccc; }
@@ -135,11 +142,12 @@
   <div class="row">
     <button id="hBtn" class="key" title="Camera height" aria-expanded="false" aria-controls="height"><small>Height</small><span class="now"></span></button>
     <button id="measure" class="key" title="Measure (M)" aria-label="Measure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5Z M6 13l2 2 M9 10l3 3 M12 7l2 2 M15 4l2.6 2.6"/></svg></button>
+    <button id="wall" class="key" title="Wall elevation (E)" aria-label="Wall elevation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3Z M6.5 19v-8.5h4V19 M14 9.5h4v4h-4Z"/></svg></button>
     <button id="fs" class="key" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5"/></svg></button>
   </div>
 </div>
-<div id="tools" class="glass">
-  <div id="barText"></div>
+<div id="tools" class="glass tools">
+  <div id="barText" class="barText"></div>
   <div class="row">
     <div class="key pick" title="Round sizes to"><small>Round</small><span id="roundNow"></span>
       <select id="round" aria-label="Round sizes to">
@@ -147,9 +155,22 @@
       </select>
     </div>
     <button id="undo" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4 M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg><small>Undo</small></button>
+    <button id="erase" class="key" title="Delete single sizes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 19 3.8 14.3a1.6 1.6 0 0 1 0-2.3L12 3.8a1.6 1.6 0 0 1 2.3 0l5.4 5.4a1.6 1.6 0 0 1 0 2.3L12.2 19Z M8 8l8 8 M7 19.5h13"/></svg><small>Eraser</small></button>
     <button id="clear" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16 M9 7V4h6v3 M6.5 7l1 13h9l1-13 M10 11v5.5 M14 11v5.5"/></svg><small>Delete all</small></button>
   </div>
-  <div id="tail"></div>
+  <div class="tail"></div>
+</div>
+<div id="wallTools" class="glass tools">
+  <div id="wallText" class="barText"></div>
+  <div class="row">
+    <button id="wallPrev" class="key" title="Wall to the left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg><small>Previous</small></button>
+    <button id="wallFurniture" class="key" title="Show or hide furniture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3 M3 12a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v6H3Z M6 18v2 M18 18v2"/></svg><small>Furniture</small></button>
+    <button id="wallSizes" class="key lit" title="Show or hide the automatic sizes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6v12 M20 6v12 M4 12h16"/><circle cx="4" cy="12" r="1.6" fill="currentColor"/><circle cx="20" cy="12" r="1.6" fill="currentColor"/></svg><small>Sizes</small></button>
+    <button id="wallPillars" class="key" title="Show or hide pillars and partition walls inside the room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12 M6 20h12 M8.5 4v16 M15.5 4v16 M12 7.5v9"/></svg><small>Pillars</small></button>
+    <button id="wallTop" class="key" title="The room from above, without ceiling"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16h-6 M9 20H4V4 M4 11h6V4 M14 20a5 5 0 0 0-5-5v5"/></svg><small>Top view</small></button>
+    <button id="wallNext" class="key" title="Wall to the right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5l7 7-7 7"/></svg><small>Next</small></button>
+  </div>
+  <div class="tail"></div>
 </div>
 <div id="height" class="glass">
   <div id="hTrack" role="slider" tabindex="-1" aria-orientation="vertical" aria-label="Camera height above the floor" aria-valuemin="6" aria-valuemax="84"><div id="hThumb"></div></div>
@@ -356,7 +377,7 @@ var TOUR = __TOUR_DATA__;
         edges: d.e && { count: d.e.count, pos: buffer(gl.ARRAY_BUFFER, grow(f32(d.e.pos, d.e.n * 3))),
                         idx: buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(bin, d.e.idx, d.e.count)) }
       };
-      out.empty = lo[0] === Infinity;
+      out.empty = lo[0] === Infinity; out.lo = lo; out.hi = hi;
       out.center = [0, 1, 2].map(function (k) { return (lo[k] + hi[k]) / 2; });
       out.radius = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
       return out;
@@ -370,7 +391,7 @@ var TOUR = __TOUR_DATA__;
       var a = f32(M.matrices + i * 64, 16), c = d.center;
       var k = it[0] + '|' + it[1], g = groups[k] || (groups[k] = { d: d, m: it[1], items: [] });
       var sx = Math.hypot(a[0], a[1], a[2]), sy = Math.hypot(a[4], a[5], a[6]), sz = Math.hypot(a[8], a[9], a[10]);
-      g.items.push({ a: a, pivot: it[2] < 0 ? null : M.pivots[it[2]], r: d.radius * Math.max(sx, sy, sz),
+      g.items.push({ i: i, a: a, pivot: it[2] < 0 ? null : M.pivots[it[2]], r: d.radius * Math.max(sx, sy, sz),
                      c: [0, 1, 2].map(function (j) { return a[j] * c[0] + a[4 + j] * c[1] + a[8 + j] * c[2] + a[12 + j]; }) });
     });
     function vao(g, pos, nrm, uv, idx) {
@@ -491,6 +512,8 @@ var TOUR = __TOUR_DATA__;
     function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
     function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
     function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+    self.count = M.instances.length;
+    self.hidden = null; // places left out of the picture and of measuring, by number
     // Every place that can be measured. Flat face-me pictures turn with the
     // viewer, so they are left out. Made on first use.
     var places = null;
@@ -505,15 +528,16 @@ var TOUR = __TOUR_DATA__;
         var yz = cross(Y, Z), zx = cross(Z, X), xy = cross(X, Y), det = dot(X, yz);
         if (Math.abs(det) < 1e-12) return;
         var scale = Math.max(Math.hypot(a[0], a[1], a[2]), Math.hypot(a[4], a[5], a[6]), Math.hypot(a[8], a[9], a[10]));
-        places.push({ n: it[0], a: a, scale: scale, c: at(a, d.center, 0), r: d.radius * scale, inv: [yz, zx, xy].map(function (v) { return [v[0] / det, v[1] / det, v[2] / det]; }) });
+        places.push({ i: i, n: it[0], a: a, scale: scale, c: at(a, d.center, 0), r: d.radius * scale, inv: [yz, zx, xy].map(function (v) { return [v[0] / det, v[1] / det, v[2] / det]; }) });
       });
       return places;
     }
 
-    // First surface hit from o in direction d (length 1): { t, p, n } or null.
+    // First surface hit from o in direction d (length 1): { t, p, n, i (place) } or null.
     self.ray = function (o, d, most) {
       var best = most || 1e9, hit = null;
       allPlaces().forEach(function (pl) {
+        if (self.hidden && self.hidden[pl.i]) return;
         var w = sub(pl.c, o), along = dot(w, d);
         if (along < -pl.r || along - pl.r > best || dot(w, w) - along * along > pl.r * pl.r * 1.0001 + 0.01) return;
         var q = sub(o, [pl.a[12], pl.a[13], pl.a[14]]);
@@ -544,13 +568,61 @@ var TOUR = __TOUR_DATA__;
       if (!hit) return null;
       var a = hit[0].a, k = hit[1], p0 = at(a, k.pos, k.idx[hit[2]] * 3);
       var n = cross(sub(at(a, k.pos, k.idx[hit[2] + 1] * 3), p0), sub(at(a, k.pos, k.idx[hit[2] + 2] * 3), p0)), l = Math.hypot(n[0], n[1], n[2]) || 1;
-      return { t: best, p: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], n: [n[0] / l, n[1] / l, n[2] / l] };
+      return { i: hit[0].i, t: best, p: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], n: [n[0] / l, n[1] / l, n[2] / l] };
     };
     // True when nothing hides point p from o.
     self.sees = function (o, p) {
       var d = sub(p, o), l = Math.hypot(d[0], d[1], d[2]);
       if (l < 1) return true;
       return !self.ray(o, [d[0] / l, d[1] / l, d[2] / l], l - 0.25 - l * 0.002);
+    };
+
+    // The same for a camera, whose view can be cut in front and behind.
+    self.visible = function (cam, p) {
+      if (!cam.near) return self.sees(cam.eye, p);
+      var d = sub(p, cam.eye), z = dot(d, cam.fwd), k = cam.near / z;
+      if (z < cam.near - 0.01 || z > cam.far) return false;
+      return self.sees([0, 1, 2].map(function (c) { return cam.eye[c] + d[c] * k; }), p);
+    };
+    // All places as boxes along three directions: { i, lo, hi, faceMe }.
+    self.boxes = function (dirs, only) { // only: the numbers of some places
+      return (only || M.instances).map(function (it, i) {
+        if (only) { i = it; it = M.instances[i]; }
+        var d = defs[it[0]];
+        if (d.empty) return null;
+        var a = f32(M.matrices + i * 64, 16), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (var k = 0; k < 8; k++) {
+          var p = at(a, [k & 1 ? d.hi[0] : d.lo[0], k & 2 ? d.hi[1] : d.lo[1], k & 4 ? d.hi[2] : d.lo[2]], 0);
+          for (var c = 0; c < 3; c++) { var v = dot(p, dirs[c]); lo[c] = Math.min(lo[c], v); hi[c] = Math.max(hi[c], v); }
+        }
+        return { i: i, lo: lo, hi: hi, faceMe: it[2] >= 0 };
+      }).filter(Boolean);
+    };
+    self.parent = function (i) { return M.instances[i][3]; }; // the group a place is in, -1 for the model itself
+    // How many separate things surround a point: the smaller ones only, not the building.
+    self.around = function (p) {
+      var n = 0;
+      allPlaces().forEach(function (pl) {
+        if (pl.r > 90 || (self.hidden && self.hidden[pl.i])) return;
+        var w = sub(p, pl.c);
+        if (dot(w, w) > pl.r * pl.r) return;
+        var q = sub(p, [pl.a[12], pl.a[13], pl.a[14]]), d = defs[pl.n];
+        if (pl.inv.every(function (v, c) { var t = dot(v, q); return t >= d.lo[c] && t <= d.hi[c]; })) n++;
+      });
+      return n;
+    };
+    // Calls back with every triangle that lies in the plane dot(p, n) = d.
+    self.inPlane = function (n, d, each) {
+      allPlaces().forEach(function (pl) {
+        if (Math.abs(dot(pl.c, n) - d) > pl.r + 1) return;
+        trianglePacks(pl.n).forEach(function (k) {
+          if (Math.abs(dot(at(pl.a, k.c, 0), n) - d) > k.r * pl.scale + 1) return;
+          for (var i = k.from * 3; i < k.to * 3; i += 3) {
+            var t = [0, 1, 2].map(function (j) { return at(pl.a, k.pos, k.idx[i + j] * 3); });
+            if (t.every(function (p) { return Math.abs(dot(p, n) - d) < 0.3; })) each(t);
+          }
+        });
+      });
     };
 
     // The point to measure from near a spot on the screen: a corner, else a
@@ -563,7 +635,9 @@ var TOUR = __TOUR_DATA__;
       var dx = (x - W / 2) / unit, dy = (H / 2 - y) / unit, d = [0, 1, 2].map(function (k) { return cam.fwd[k] + cam.right[k] * dx + cam.up[k] * dy; });
       var l = Math.hypot(d[0], d[1], d[2]), found = [];
       d = [d[0] / l, d[1] / l, d[2] / l];
-      var hit = self.ray(e, d), wide = reach / unit, far = hit ? hit.t * 1.6 + 60 : 1e9;
+      var skip = cam.near ? cam.near / dot(d, cam.fwd) : 0, hit = self.ray([0, 1, 2].map(function (k) { return e[k] + d[k] * skip; }), d);
+      if (hit) { hit.t += skip; if (cam.far && dot(sub(hit.p, e), cam.fwd) > cam.far) hit = null; }
+      var wide = reach / unit, far = hit ? hit.t * 1.6 + 60 : 1e9;
       function offer(kind, p, limit, bonus, dir, pl) {
         var v = sub(p, e), z = dot(v, cam.fwd);
         if (z < 2) return;
@@ -577,7 +651,7 @@ var TOUR = __TOUR_DATA__;
           var side = Math.sqrt(Math.max(0, dot(w, w) - t * t));
           return side <= r + (t + r) * wide * 1.5;
         }
-        if (!close(pl.c, pl.r)) return;
+        if ((self.hidden && self.hidden[pl.i]) || !close(pl.c, pl.r)) return;
         edgePacks(pl.n).forEach(function (k) {
           if (!close(at(pl.a, k.c, 0), k.r * pl.scale)) return;
           for (var i = k.from * 2; i < k.to * 2; i += 2) {
@@ -588,6 +662,7 @@ var TOUR = __TOUR_DATA__;
             s = Math.max(0, Math.min(1, s));
             var q = [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s], v = sub(q, e), t = dot(v, d);
             if (t < 1 || Math.sqrt(Math.max(0, dot(v, v) - t * t)) > t * wide * 1.5) continue;
+            if (cam.flat && Math.abs(ud) > 0.98 * Math.sqrt(len)) continue; // seen end on
             var root = Math.sqrt(len), dir = [u[0] / root, u[1] / root, u[2] / root];
             if (whole) {
               var small = Math.min(reach * 0.55, root / t * unit * 0.25);
@@ -607,7 +682,7 @@ var TOUR = __TOUR_DATA__;
         var f = found[i];
         if (tried.some(function (p) { return Math.abs(p[0] - f.p[0]) + Math.abs(p[1] - f.p[1]) + Math.abs(p[2] - f.p[2]) < 0.001; })) continue;
         tried.push(f.p);
-        if (self.sees(e, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, pl: f.pl, n: hit && hit.n };
+        if (self.visible(cam, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, pl: f.pl, n: hit && hit.n };
       }
       return hit && { kind: 'surface', p: hit.p, n: hit.n };
     };
@@ -698,7 +773,7 @@ var TOUR = __TOUR_DATA__;
     // target: a smaller picture to draw into, without edges (else the screen)
     self.draw = function (cam, target) {
       var w = (target || cv).w || cv.width, h = (target || cv).h || cv.height, asp = w / h, e = cam.eye, r = cam.right, u = cam.up, f = cam.fwd;
-      var near = 1.5, far = 40000, th = cam.th, tw = th * asp;
+      var near = cam.near || 1.5, far = cam.far || 40000, th = cam.th, tw = th * asp;
       function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
       var A = (far + near) / (near - far), B = 2 * far * near / (near - far);
       var er = dot3(e, r), eu = dot3(e, u), ef = dot3(e, f), vp = new Float32Array(16);
@@ -713,6 +788,7 @@ var TOUR = __TOUR_DATA__;
           n++;
         }
         g.items.forEach(function (it) {
+          if (self.hidden && self.hidden[it.i]) return;
           var d = [it.c[0] - e[0], it.c[1] - e[1], it.c[2] - e[2]], R = it.r;
           if (it.pivot) R += Math.hypot(it.c[0] - it.pivot[0], it.c[1] - it.pivot[1]) * 2;
           var z = dot3(d, f), x = Math.abs(dot3(d, r)), y = Math.abs(dot3(d, u));
@@ -727,10 +803,15 @@ var TOUR = __TOUR_DATA__;
         if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, g.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, g.data, 0, n * 16); }
       });
 
-      gl.viewport(0, 0, w, h);
-      gl.clearColor(0.80, 0.87, 0.93, 1);
+      gl.viewport(0, 0, w, h); gl.disable(gl.SCISSOR_TEST);
+      var white = cam.white || 0; // a flat view is drawn on white
+      gl.clearColor(0.80 + 0.16 * white, 0.87 + 0.09 * white, 0.93 + 0.02 * white, 1);
       gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (cam.crop) { // left, bottom, right and top, from 0 to 1
+        var c0 = cam.crop.map(function (v, k) { return Math.round(Math.max(0, Math.min(1, v)) * (k % 2 ? h : w)); });
+        gl.enable(gl.SCISSOR_TEST); gl.scissor(c0[0], c0[1], Math.max(0, c0[2] - c0[0]), Math.max(0, c0[3] - c0[1]));
+      } else gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -757,7 +838,7 @@ var TOUR = __TOUR_DATA__;
       gl.enable(gl.BLEND); gl.depthMask(false);
       if (target) { drawFaces(true); gl.bindVertexArray(null); return; }
       gl.useProgram(lines.p);
-      gl.uniformMatrix4fv(lines.vp, false, vp); gl.uniform3fv(lines.eye, e);
+      gl.uniformMatrix4fv(lines.vp, false, vp); gl.uniform3fv(lines.eye, cam.flat ? [0, 1, 2].map(function (k) { return e[k] + f[k] * (near - 300); }) : e); // far lines are fainter, but not in a flat view
       groups.forEach(function (g) {
         if (!g.edges || !g.big) return;
         gl.bindVertexArray(g.edges.vao);
@@ -1033,6 +1114,8 @@ var TOUR = __TOUR_DATA__;
     // Close to a wall a very wide view looks distorted, so it is limited there.
     function widest() { return 68 + 42 * Math.max(0, Math.min(1, (space - 18) / 18)); }
     function camera() {
+      if (flight) return flight;
+      if (elev) return flatCamera();
       var a = view.yaw, p = view.pitch, ca = Math.cos(a), sa = Math.sin(a), cp = Math.cos(p), sp = Math.sin(p);
       return { eye: eye, fwd: [cp * sa, cp * ca, sp], right: [ca, -sa, 0], up: [-sp * sa, -sp * ca, cp], th: Math.tan(Math.min(view.fov, widest()) * Math.PI / 360) };
     }
@@ -1091,7 +1174,7 @@ var TOUR = __TOUR_DATA__;
     // ---------- opening in place ----------
     // A bubble grows out of the button that was pressed and shrinks back into it.
     var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var heightMove = null, toolsMove = null;
+    var heightMove = null;
     function showSlider(open) {
       var box = $('height'), btn = $('hBtn');
       if (box.classList.contains('open') === open) return;
@@ -1110,24 +1193,26 @@ var TOUR = __TOUR_DATA__;
       var from = { clipPath: small, opacity: 0.4, visibility: 'visible' }, to = { clipPath: full, opacity: 1, visibility: 'visible' };
       heightMove = box.animate(open ? [from, to] : [to, from], { duration: open ? 340 : 200, easing: open ? 'cubic-bezier(.2, .9, .25, 1)' : 'ease-in' });
     }
-    function pointTools() { // the tail and the growing start at the measure button
-      var b = $('measure').getBoundingClientRect(), t = $('tools'), x = (b.left + b.right) / 2 - (document.documentElement.clientWidth - parseFloat(getComputedStyle(t).right) - t.offsetWidth);
-      $('tail').style.left = x - t.clientLeft + 'px';
-      t.style.transformOrigin = x + 'px calc(100% + 30px)';
+    var BUBBLES = [['tools', 'measure'], ['wallTools', 'wall']];
+    function pointTools() { // the tail and the growing start at the button the bubble belongs to
+      BUBBLES.forEach(function (n) {
+        var b = $(n[1]).getBoundingClientRect(), t = $(n[0]), x = (b.left + b.right) / 2 - (document.documentElement.clientWidth - parseFloat(getComputedStyle(t).right) - t.offsetWidth);
+        t.querySelector('.tail').style.left = x - t.clientLeft + 'px';
+        t.style.transformOrigin = x + 'px calc(100% + 30px)';
+      });
     }
-    function showTools(open) {
-      var box = $('tools');
+    function showTools(id, open) {
+      var box = $(id);
       if (box.classList.contains('open') === open) return;
       box.classList.toggle('open', open);
-      $('measure').classList.toggle('on', open); $('measure').setAttribute('aria-pressed', open);
-      $('measure').title = open ? 'Finish measuring (M)' : 'Measure (M)';
       pointTools();
-      if (toolsMove) toolsMove.cancel();
-      toolsMove = null;
+      if (box.move) box.move.cancel();
+      box.move = null;
       if (calm || !box.animate) return;
       var from = { transform: 'scale(.15)', opacity: 0, visibility: 'visible' }, to = { transform: 'none', opacity: 1, visibility: 'visible' };
-      toolsMove = box.animate(open ? [from, to] : [to, from], { duration: open ? 360 : 200, easing: open ? 'cubic-bezier(.3, 1.3, .45, 1)' : 'ease-in' });
+      box.move = box.animate(open ? [from, to] : [to, from], { duration: open ? 360 : 200, easing: open ? 'cubic-bezier(.3, 1.3, .45, 1)' : 'ease-in' });
     }
+    function lightUp(id, on, title) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); $(id).title = title; }
     $('hBtn').onclick = function () { firstTouch(); showSlider(true); };
     $('hClose').onclick = function () { showSlider(false); };
     window.addEventListener('resize', function () { showSlider(false); pointTools(); });
@@ -1197,23 +1282,28 @@ var TOUR = __TOUR_DATA__;
     // ---------- input ----------
     var pointers = {}, drag = null, pinch = null;
     function list() { return Object.keys(pointers).map(function (k) { return pointers[k]; }); }
-    function startDrag(p) { drag = { x: p.x, y: p.y, yaw: view.yaw, pitch: view.pitch }; }
+    function startDrag(p) { drag = { x: p.x, y: p.y, yaw: view.yaw, pitch: view.pitch, at: elev && onWall(p.x, p.y) }; }
     cv.addEventListener('pointerdown', function (e) {
       firstTouch(); showSlider(false); cv.setPointerCapture(e.pointerId);
       pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       var p = list();
-      if (p.length === 1) { startDrag(p[0]); press(e); }
-      if (p.length === 2) { dropPress(); pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null; }
+      if (p.length === 1) { startDrag(p[0]); press(e); tapped = picking && !elev && !moving ? p[0] : null; } else tapped = null;
+      if (p.length === 2) { dropPress(); pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null;
+        if (elev) { pinch.scale = elev.scale; pinch.at = onWall((p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2); } }
     });
     cv.addEventListener('pointermove', function (e) {
       if (!pointers[e.pointerId]) { hover(e); return; }
       pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       var p = list();
       if (pinch && p.length >= 2) {
-        view.fov = Math.max(30, Math.min(110, pinch.fov * pinch.d / Math.max(1, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)))); draw();
+        var apart = Math.max(1, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y));
+        if (elev) { holdFlat(pinch.at, (p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2, pinch.scale * pinch.d / apart); return; }
+        view.fov = Math.max(30, Math.min(110, pinch.fov * pinch.d / apart)); draw();
       } else if (held) {
         look(e);
       } else if (drag && !pressMoved(e)) {
+        if (moving) return;
+        if (elev) { holdFlat(drag.at, e.clientX, e.clientY, elev.scale); return; }
         var k = view.fov / cv.clientHeight * Math.PI / 180;
         view.yaw = drag.yaw - (e.clientX - drag.x) * k;
         view.pitch = Math.max(-1.55, Math.min(1.55, drag.pitch + (e.clientY - drag.y) * k));
@@ -1222,6 +1312,8 @@ var TOUR = __TOUR_DATA__;
     });
     function up(e) {
       if (e.type === 'pointerup') release(e); else dropPress();
+      if (tapped && e.type === 'pointerup' && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 9) pickWall(e.clientX, e.clientY);
+      tapped = null;
       delete pointers[e.pointerId];
       var p = list();
       if (p.length < 2) pinch = null;
@@ -1231,13 +1323,19 @@ var TOUR = __TOUR_DATA__;
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     cv.addEventListener('pointerleave', function () { if (!held) { over = null; draw(); } });
-    cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); if (elev) { if (!moving) holdFlat(onWall(e.clientX, e.clientY), e.clientX, e.clientY, elev.scale * (e.deltaY > 0 ? 1.12 : 1 / 1.12)); } else zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
     window.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       var s = 0.08;
       if (e.code === 'KeyM') { setMeasuring(!measuring); return; }
       if (e.key === 'Escape' && $('height').classList.contains('open')) { showSlider(false); return; }
-      if (e.key === 'Escape' && measuring) { if (first) undo(); else setMeasuring(false); return; }
+      if (e.key === 'Escape' && measuring) { if (erasing) setErasing(false); else if (first) undo(); else setMeasuring(false); return; }
+      if (e.code === 'KeyE') { setWalls(!picking); return; }
+      if (e.key === 'Escape' && picking) { setWalls(false); return; }
+      if (elev) {
+        if (e.code === 'KeyT') togglePlan(); else if (e.key === 'ArrowLeft') nextWall(-1); else if (e.key === 'ArrowRight') nextWall(1);
+        return;
+      }
       if (KEYS[e.code]) { keys[e.code] = true; firstTouch(); wake(); return; }
       if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
       else if (e.key === 'ArrowUp') view.pitch = Math.min(1.55, view.pitch + s);
@@ -1279,19 +1377,57 @@ var TOUR = __TOUR_DATA__;
     function times(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
     // away: the size is drawn on the other side of its line than this point
     function newDim(a, b, away) {
-      var el = document.createElement('div'), m = { a: a, b: b, away: away, el: el, parts: null, white: false, kin: [] };
+      var el = document.createElement('div'), m = { a: a, b: b, away: away, inner: away || inside(a, b), el: el, parts: null, white: false, kin: [] };
       el.className = 'size';
       $('sizes').appendChild(el);
       write(m);
       return m;
     }
+    // A point on the side of a line where the measured thing is, so that the
+    // size goes to the other, free side. undefined when both sides are alike.
+    function inside(a, b) {
+      var v = minus(b, a), l = Math.hypot.apply(null, v), up = Math.abs(v[2]) > l * 0.7, d, score = 0, c = camera();
+      if (l < 0.1) return undefined;
+      if (elev) return insideFlat(a, b, Math.abs(times(v, elev.v)) > l * 0.7);
+      d = up ? c.right : [0, 0, 1];
+      if (!up && Math.abs(v[2]) > l * 0.1) return undefined;
+      var back = minus([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0], [eye[0], eye[1], 0]), bl = Math.hypot(back[0], back[1]) || 1;
+      for (var i = 0; i < 5; i++) [0, 1, 4].forEach(function (deep) {
+        var p = shift(shift(a, v, (i + 0.5) / 5), back, deep / bl);
+        score += Math.sign(scene.around(shift(p, d, 1.5)) - scene.around(shift(p, d, -1.5)));
+      });
+      return Math.abs(score) < 3 ? undefined : shift(shift(a, v, 0.5), d, score > 0 ? 12 : -12);
+    }
+    // The same on an elevation, from the outlines of the openings and things.
+    function insideFlat(a, b, up) {
+      var w = elev, p = flatSpot(a), q = flatSpot(b), k = up ? 0 : 1, score = 0, nearest = 1e9, small = 1e9, turn = 0;
+      var list = w.holes.map(function (o) { return [o.x0, o.x1, o.z0, o.z1]; }).concat(w.things.filter(function (t) { return !scene.hidden || !scene.hidden[t.i]; }).map(function (t) { return t.box; }));
+      list.push([w.x0, w.x1, w.z0, w.z1]);
+      for (var i = 0; i < 7; i++) {
+        var s = [0, 1].map(function (c) { return p[c] + (q[c] - p[c]) * (i + 0.5) / 7; }), plus = 0, minusSide = 0;
+        list.forEach(function (o) {
+          var other = up ? 1 : 0;
+          if (s[other] < o[other * 2] || s[other] > o[other * 2 + 1]) return;
+          var lo = o[k * 2], hi = o[k * 2 + 1], v = s[k];
+          if (v + 1 > lo && v + 1 < hi) plus++;
+          if (v - 1 > lo && v - 1 < hi) minusSide++;
+          if (v > lo && v < hi && (hi - lo) < small) { small = hi - lo; turn = v - lo < hi - v ? 1 : -1; } // inside a thing: to its nearer border
+        });
+        score += Math.sign(plus - minusSide);
+      }
+      score = score || turn;
+      if (!score) return undefined;
+      var mid = shift(a, minus(b, a), 0.5);
+      return shift(mid, up ? w.u : w.v, score > 0 ? 12 : -12);
+    }
     // A slanted size with the level and the upright size that belong to it.
     // They meet under the higher point or, if that spot is hidden, above the lower one.
+    function inView(p) { return scene.visible(camera(), p); }
     function newDims(a, b) {
-      var flat = Math.hypot(a[0] - b[0], a[1] - b[1]), up = Math.abs(a[2] - b[2]);
-      if (flat < 1 || up < 1) return newDim(a, b);
-      var hi = a[2] > b[2] ? a : b, lo = hi === a ? b : a, c = [hi[0], hi[1], lo[2]], other = [lo[0], lo[1], hi[2]];
-      if (!scene.sees(eye, c) && scene.sees(eye, other)) c = other;
+      var v = elev ? elev.v : [0, 0, 1], d = minus(a, b), up = times(d, v), flat = Math.sqrt(Math.max(0, times(d, d) - up * up));
+      if (flat < 1 || Math.abs(up) < 1) return newDim(a, b);
+      var hi = up > 0 ? a : b, lo = hi === a ? b : a, c = shift(hi, v, -Math.abs(up)), other = shift(lo, v, Math.abs(up));
+      if (!inView(c) && inView(other)) c = other;
       var m = newDim(a, b, c);
       m.kin = [newDim(a, c, b), newDim(c, b, a)];
       m.kin.forEach(function (k) { k.main = m; });
@@ -1308,40 +1444,84 @@ var TOUR = __TOUR_DATA__;
       m.el.querySelector('button').onclick = function (e) { e.stopPropagation(); remove(m); };
       m.w = 0;
     }
+    // Tapping an own size while measuring selects it.
+    function choosable(m) {
+      m.el.classList.add('done');
+      m.el.onclick = function () {
+        var on = m.el.classList.contains('on'); unselect(); m.el.classList.toggle('on', !on);
+      };
+    }
+    function unselect() { dims.forEach(function (d) { d.el.classList.remove('on'); }); }
+    // Everything that was added or deleted, for Undo.
+    var past = [], erasing = false, hot = null; // hot: the size under the eraser
+    function takeAway(list) {
+      list.forEach(function (m) {
+        m.el.classList.remove('on', 'hot');
+        if (m.key) { gone[m.key] = true; m.el.style.display = 'none'; } else m.el.remove();
+      });
+      dims = dims.filter(function (x) { return list.indexOf(x) < 0; });
+      hot = null; status(); draw();
+    }
     // Deleting a slanted size takes its level and upright sizes with it.
     function remove(m) {
-      var out = [m].concat(m.kin);
-      out.forEach(function (x) { x.el.remove(); });
-      dims = dims.filter(function (x) { return out.indexOf(x) < 0; }); status(); draw();
+      var list = [m].concat(m.kin.filter(function (k) { return dims.indexOf(k) >= 0; }));
+      past.push({ removed: list }); takeAway(list);
+    }
+    function setErasing(on) {
+      erasing = on; document.body.classList.toggle('erasing', on); hot = null; setFirst(null); over = null; unselect();
+      $('erase').classList.toggle('lit', on); $('erase').setAttribute('aria-pressed', on);
+      status(); draw();
+    }
+    // The drawn size closest to a spot on the screen.
+    function sizeAt(x, y, touch) {
+      var best = null, d = touch ? 24 : 12;
+      drawn.forEach(function (m) {
+        if (!m.spots || m.live) return;
+        var a = m.spots[0], b = m.spots[1], vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1)));
+        var far = Math.min(Math.hypot(a[0] + vx * t - x, a[1] + vy * t - y), Math.max(0, Math.hypot(m.spots[2][0] - x, m.spots[2][1] - y) - 10));
+        if (far < d) { d = far; best = m; }
+      });
+      return best;
     }
     function status() {
       var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-      $('barText').textContent = first ? (touch ? 'Tap 2nd point \u00B7 hold to magnify' : 'Click the second point')
+      $('barText').textContent = erasing ? (touch ? 'Tap a size to delete it' : 'Click a size to delete it') : first ? (touch ? 'Tap 2nd point \u00B7 hold to magnify' : 'Click the second point')
         : (touch ? 'Tap 2 points \u00B7 or hold on a line' : 'Click 2 points \u00B7 or hold on a line');
-      $('undo').disabled = !first && !dims.length;
+      $('undo').disabled = !first && !past.length;
+      $('erase').disabled = !erasing && !dims.length && !(elev && elev.sizes);
       $('clear').disabled = !first && !dims.length;
       pointTools(); // the bubble may have become wider
     }
     function setMeasuring(on) {
       firstTouch();
       measuring = on; dropPress(); setFirst(null); over = null;
-      dims.forEach(function (m) { m.el.classList.remove('on'); });
+      unselect(); erasing = false; hot = null; $('erase').classList.remove('lit'); document.body.classList.remove('erasing');
       document.body.classList.toggle('measuring', on);
-      status(); showSlider(false); showTools(on);
+      if (on && picking && !elev) setWalls(false);
+      lightUp('measure', on, on ? 'Finish measuring (M)' : 'Measure (M)');
+      status(); showSlider(false); showTools('tools', on); showTools('wallTools', picking && !on);
       draw();
     }
     var live = null; // the size being made
     function dropLive() { if (live) [live].concat(live.kin).forEach(function (m) { m.el.remove(); }); live = null; }
     function setFirst(s) { first = s; dropLive(); }
-    function undo() { if (first) { setFirst(null); status(); draw(); } else if (dims.length) { var m = dims[dims.length - 1]; remove(m.main || m); } }
+    function undo() { if (first) { setFirst(null); status(); draw(); } else if (past.length) {
+        var p = past.pop();
+        if (p.added) takeAway(p.added);
+        else p.removed.forEach(function (m) { if (m.key) delete gone[m.key]; else { $('sizes').appendChild(m.el); m.parts = null; dims.push(m); } });
+        status(); draw();
+      }
+    }
+    $('erase').onclick = function () { setErasing(!erasing); };
     $('measure').onclick = function () { setMeasuring(!measuring); };
     $('undo').onclick = undo;
-    $('clear').onclick = function () { setFirst(null); dims.slice().forEach(remove); status(); draw(); };
+    $('clear').onclick = function () { setFirst(null); if (dims.length) { var all = dims.slice(); past.push({ removed: all }); takeAway(all); } status(); draw(); };
 
     // Keeps the line straight: if the second point is on a surface or an edge
     // and almost square to the first one, it moves to the exactly square spot.
     function straighten(s, x, y, reach) {
       if (!first || (s.kind !== 'surface' && s.kind !== 'edge')) return s;
+      if (elev) return straightenFlat(s, x, y, reach);
       var dirs = [[0, 0, 1], [1, 0, 0], [0, 1, 0]], n = first.n, A = first.p, best = null;
       if (n) { dirs.push(n); if (Math.hypot(n[0], n[1]) > 0.05) { var l = Math.hypot(n[0], n[1]); dirs.push([n[1] / l, -n[0] / l, 0]); } }
       dirs.forEach(function (d) {
@@ -1363,34 +1543,41 @@ var TOUR = __TOUR_DATA__;
         var q = project(lastCam, B);
         if (!q) return;
         var px = Math.hypot(q[0] - x, q[1] - y);
-        if (px <= reach && (!best || px < best.px) && scene.sees(eye, B)) best = { px: px, p: B };
+        if (px <= reach && (!best || px < best.px) && inView(B)) best = { px: px, p: B };
       });
       return best ? { kind: s.kind, p: best.p, n: s.n, dir: s.dir, straight: true } : s;
+    }
+    function offWall(s) { // beside the drawn part
+      if (!elev || !s) return false;
+      var q = flatSpot(s.p);
+      return q[0] < elev.x0 - EDGE || q[0] > elev.x1 + EDGE || q[1] < elev.z0 - EDGE || q[1] > elev.z1 + EDGE;
     }
     function find(x, y, touch) {
       var reach = touch ? 26 : 14;
       lastCam = camera();
       var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, reach);
-      return s && straighten(s, x, y, reach * 0.6);
+      return s && !offWall(s) && straighten(s, x, y, reach * 0.6);
     }
     // What a held finger or mouse button is on: a line or a clear distance
     // (with its two ends, a and b), or else a point.
     function findWhole(x, y, touch) {
       lastCam = camera();
       var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, touch ? 26 : 14, true), m = null;
-      if (s && s.kind === 'edge') m = scene.line(s); else if (s && s.kind === 'surface') m = scene.across(eye, s);
+      if (offWall(s)) return null;
+      if (s && s.kind === 'edge') m = scene.line(s); else if (s && s.kind === 'surface' && !elev) m = scene.across(eye, s);
       return m ? { kind: s.kind === 'edge' ? 'line' : 'gap', p: s.p, n: s.n, a: m.a, b: m.b } : s;
     }
     function same(p, q) { return Math.hypot.apply(null, minus(p, q)) < 0.02; }
     function add(a, b, gap) {
+      if (elev) { var both = level(a, b); a = both[0]; b = both[1]; }
       if (dims.some(function (d) { return (same(d.a, a) && same(d.b, b)) || (same(d.a, b) && same(d.b, a)); })) return; // already there
       var m = newDims(a, b);
       m.gap = gap;
       [m].concat(m.kin).forEach(function (m) {
-        m.el.classList.add('done');
-        m.el.onclick = function () { var on = m.el.classList.contains('on'); dims.forEach(function (d) { d.el.classList.remove('on'); }); m.el.classList.toggle('on', !on); };
+        choosable(m);
         dims.push(m);
       });
+      past.push({ added: [m].concat(m.kin) });
     }
     function take(s) {
       over = null;
@@ -1408,15 +1595,15 @@ var TOUR = __TOUR_DATA__;
       aim = [e.clientX, e.clientY, e.pointerType !== 'mouse'];
       if (aiming) return;
       aiming = true;
-      requestAnimationFrame(function () { aiming = false; if (aim && measuring) { over = (held && !first ? findWhole : find)(aim[0], aim[1], aim[2]); draw(); } aim = null; });
+      requestAnimationFrame(function () { aiming = false; if (aim && erasing) { hot = sizeAt(aim[0], aim[1], aim[2]); draw(); } else if (aim && measuring) { over = (held && !first ? findWhole : find)(aim[0], aim[1], aim[2]); draw(); } aim = null; });
     }
     function hover(e) { if (measuring && e.pointerType === 'mouse' && !moving) look(e); }
     function press(e) {
       if (!measuring || moving) return;
-      dims.forEach(function (m) { m.el.classList.remove('on'); });
+      unselect();
       var at = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
       pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-      pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, pressed.touch ? 260 : 350);
+      if (!erasing) pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, pressed.touch ? 260 : 350);
     }
     function dropPress() {
       if (pressed) clearTimeout(pressed.timer);
@@ -1432,6 +1619,7 @@ var TOUR = __TOUR_DATA__;
     }
     function release(e) {
       if (!pressed) return;
+      if (erasing) { var m = sizeAt(e.clientX, e.clientY, pressed.touch); dropPress(); if (m) remove(m); return; }
       var s = held && over ? over : find(e.clientX, e.clientY, pressed.touch); // held: exactly what the magnifier showed
       dropPress();
       take(s);
@@ -1447,11 +1635,12 @@ var TOUR = __TOUR_DATA__;
     // times a second at most.
     var STEPS = 12, light = null, probing = false, probedAt = 0;
     function parts(m) {
-      if (m.parts && m.from && Math.hypot.apply(null, minus(m.from, eye)) < 1) return;
-      m.from = eye.slice(); m.parts = [];
+      var view = elev; // in a flat view moving the drawing hides nothing
+      if (m.parts && m.view === view && m.hidden === scene.hidden && (view || Math.hypot.apply(null, minus(m.from, eye)) < 1)) return;
+      m.from = eye.slice(); m.view = view; m.hidden = scene.hidden; m.parts = [];
       for (var i = 0; i <= STEPS; i++) {
         var t = i / STEPS;
-        m.parts.push(scene.sees(eye, [0, 1, 2].map(function (k) { return m.a[k] + (m.b[k] - m.a[k]) * t; })));
+        m.parts.push(m.sure || inView([0, 1, 2].map(function (k) { return m.a[k] + (m.b[k] - m.a[k]) * t; })));
       }
     }
     function probe() {
@@ -1459,14 +1648,14 @@ var TOUR = __TOUR_DATA__;
       probing = true;
       setTimeout(function () {
         probing = false; probedAt = performance.now();
-        if (!dims.length && !live) return;
+        if (!dims.length && !live && !elev) return;
         var cam = camera();
         light = scene.brightness(cam, cv.clientWidth / cv.clientHeight);
         light.key = viewKey(cam);
         draw();
       }, Math.max(0, 160 - (performance.now() - probedAt)));
     }
-    function viewKey(c) { return c.eye.concat(c.fwd, c.th, cv.clientWidth, cv.clientHeight, dims.length, live ? live.b : 0, scene.pictures).join(); }
+    function viewKey(c) { return c.eye.concat(c.fwd, c.th, cv.clientWidth, cv.clientHeight, dims.length, live ? live.b : 0, elev ? elev.shown + '' + wallLook.pillars : 0, scene.pictures).join(); }
     // Black on light, white on dark. A line or text gets one colour for its
     // average background (the small gap avoids flicker). Only parts that would
     // be hard to read in that colour get the other one.
@@ -1478,10 +1667,10 @@ var TOUR = __TOUR_DATA__;
     }
     // A size is drawn a little beside the measured line, so that the line of
     // the model stays visible. Two thin lines lead from the measured points to it.
-    var BESIDE = 18;
+    var BESIDE = 18, STEP = 23; // STEP: to the next row, when sizes would cover each other
     // Side of the line, 1 or -1, seen in the direction from a to b.
     function side(c, m, p, vx, vy) {
-      var o = m.away && project(c, m.away);
+      var o = m.inner && project(c, m.inner);
       if (o) {
         var turn = -vy * (o[0] - p[0]) + vx * (o[1] - p[1]);
         if (Math.abs(turn) > 2 || !m.side) m.side = turn > 0 ? -1 : 1;
@@ -1490,10 +1679,103 @@ var TOUR = __TOUR_DATA__;
       }
       return m.side;
     }
+    function textSize(m, font) {
+      if (m.font !== font) { m.el.style.fontSize = font + 'px'; m.font = font; m.w = 0; }
+      if (m.w) return;
+      m.el.style.display = '';
+      m.w = m.el.offsetWidth; m.h = m.el.offsetHeight;
+      m.letters = Array.prototype.map.call(m.el.querySelectorAll('i'), function (el) {
+        return { el: el, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
+      });
+    }
+    // Gives every size a row beside its line where it covers no other size.
+    // Shorter ones stay nearer to the model, as on a drawing.
+    function rows(c, list) {
+      if (elev) flatRows(c, list); else roomRows(list);
+    }
+    // In the room only sizes along the same line can cover each other from
+    // everywhere, so the rows do not change while the visitor looks around.
+    function roomRows(list) {
+      var done = [];
+      list.map(function (m) { var v = minus(m.b, m.a), l = Math.hypot.apply(null, v); return { m: m, l: l, d: v.map(function (x) { return x / l; }) }; })
+        .sort(function (a, b) { return a.l - b.l; }).forEach(function (o) {
+          var used = {};
+          done.forEach(function (p) {
+            var c = times(p.d, o.d), w = minus(p.m.a, o.m.a), t = times(w, o.d);
+            if (Math.abs(c) < 0.999 || Math.hypot.apply(null, minus(w, shift([0, 0, 0], o.d, t))) > 3) return;
+            var e = t + c * p.l;
+            if (Math.min(Math.max(t, e), o.l) - Math.max(Math.min(t, e), 0) < 0.5) return;
+            used[p.m.level] = 1;
+          });
+          o.m.level = 0;
+          while (used[o.m.level]) o.m.level++;
+          done.push(o);
+        });
+    }
+    // No room for the text of an automatic size l pixels long.
+    function tight(m, l) { return m.sure && l < (m.row && m.always ? m.w + 3 : m.w * 0.8); }
+    // On an elevation the lines and texts themselves are compared.
+    function flatRows(c, list) {
+      var groups = {}, order = [], lines = [], texts = [];
+      list.forEach(function (m, i) {
+        if (m.width && m.right !== m.home) { // starts from the edge it prefers
+          var back = m.home ? m.width : -m.width;
+          m.a = shift(m.a, m.axis, back); m.b = shift(m.b, m.axis, back); m.right = m.home; m.side = 0;
+        }
+        var p = project(c, m.a), q = project(c, m.b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, v = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], s = side(c, m, p, v[0], v[1]);
+        textSize(m, '13.5');
+        var o = { m: m, p: p, q: q, l: l, v: v, n: [-v[1] * s, v[0] * s] }, key = m.row || 'own' + i;
+        if (!groups[key]) { groups[key] = { all: [], l: 0, first: m.first || 0 }; order.push(groups[key]); }
+        groups[key].all.push(o); groups[key].slant = Math.min(Math.abs(v[0]), Math.abs(v[1])) > 0.05; groups[key].l = Math.max(groups[key].l, l);
+      });
+      order.sort(function (a, b) { return b.first - a.first || a.l - b.l; });
+      // Line and text as upright boxes: x0, x1, y0, y1. other: at the other edge of the thing
+      function shapes(o, level, other) {
+        if (other) { var by = o.m.width / elev.scale; o = { m: o.m, p: [o.p[0] - o.n[0] * by, o.p[1] - o.n[1] * by], q: [o.q[0] - o.n[0] * by, o.q[1] - o.n[1] * by], l: o.l, v: o.v, n: [-o.n[0], -o.n[1]] }; }
+        var g = BESIDE + level * STEP, a = [o.p[0] + o.n[0] * g, o.p[1] + o.n[1] * g], b = [o.q[0] + o.n[0] * g, o.q[1] + o.n[1] * g];
+        var up = Math.abs(o.v[1]) > Math.abs(o.v[0]), slant = Math.min(Math.abs(o.v[0]), Math.abs(o.v[1])) > 0.05, far = g + 4 + o.m.h / 2;
+        var cx = (o.p[0] + o.q[0]) / 2 + o.n[0] * far, cy = (o.p[1] + o.q[1]) / 2 + o.n[1] * far, tw = Math.abs(o.v[0]) * o.m.w + Math.abs(o.v[1]) * o.m.h, th = Math.abs(o.v[1]) * o.m.w + Math.abs(o.v[0]) * o.m.h;
+        return {
+          line: slant ? null : [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), up],
+          text: tight(o.m, o.l) ? null : [cx - tw / 2 + 1, cx + tw / 2 - 1, cy - th / 2 + 2, cy + th / 2 - 2]
+        };
+      }
+      function meet(a, b, room) { return a[0] < b[1] + room && b[0] < a[1] + room && a[2] < b[3] + room && b[2] < a[3] + room; }
+      function clash(s) {
+        var n = 0;
+        lines.forEach(function (k) {
+          if (s.text && meet(s.text, k, 1)) n++;
+          if (!s.line || s.line[4] !== k[4]) return; // crossing lines are clear enough
+          var i = k[4] ? 2 : 0, j = 2 - i;
+          if (Math.abs(s.line[j] - k[j]) < 9 && Math.min(s.line[i + 1], k[i + 1]) - Math.max(s.line[i], k[i]) > 1.5) n++;
+        });
+        texts.forEach(function (k) { if ((s.text && meet(s.text, k, 1)) || (s.line && meet(s.line, k, 1))) n++; });
+        return n;
+      }
+      order.forEach(function (g) {
+        var best = null, two = g.all.every(function (o) { return o.m.width; }), sure = g.all[0].m.sure && !g.all[0].m.always;
+        for (var level = 0; level < (sure ? 4 : g.slant ? 2 : 9); level++) for (var other = 0; other <= (two ? 1 : 0); other++) {
+          var n = g.all.reduce(function (sum, o) { return sum + clash(shapes(o, level, other)); }, 0), one = g.all[0].m, cost = n * 100 + level + other * 0.7;
+          if (two && (BESIDE + level * STEP) * elev.scale > one.free[(one.right ? 0 : 1) ^ other]) cost += 1; // better not in front of the next thing
+          if (!best || cost < best.cost) best = { n: n, cost: cost, level: level, other: other };
+        }
+        g.all.forEach(function (o) {
+          var m = o.m, s = shapes(o, best.level, best.other);
+          m.level = best.level;
+          m.crowded = sure && (best.n > 0 || tight(m, o.l)); // no room for it: appears when the drawing is made larger
+          if (m.crowded) return;
+          if (best.other) { m.a = shift(m.a, m.axis, m.right ? -m.width : m.width); m.b = shift(m.b, m.axis, m.right ? -m.width : m.width); m.right = !m.right; m.side = 0; }
+          if (s.line) lines.push(s.line);
+          if (s.text) texts.push(s.text);
+        });
+      });
+    }
     function drawOne(g, c, m, W, H) {
-      var a = toCam(c, m.a), b = toCam(c, m.b), NEAR = 2, t0 = 0, t1 = 1;
+      var a = toCam(c, m.a), b = toCam(c, m.b), NEAR = 2, t0 = 0, t1 = 1, red = m === hot;
+      m.spots = null; m.el.classList.toggle('hot', red);
       if (a[2] < NEAR && b[2] < NEAR) { m.el.style.display = 'none'; return; }
       if (a[2] < NEAR) t0 = (NEAR - a[2]) / (b[2] - a[2]); else if (b[2] < NEAR) t1 = (NEAR - a[2]) / (b[2] - a[2]);
+      if (elev && m.crowded) { m.el.style.display = 'none'; return; }
       parts(m);
       var ends = m.parts[0] || m.parts[STEPS], any = m.parts.indexOf(true) >= 0;
       if (!any && !m.live) { m.el.style.display = 'none'; return; }
@@ -1501,7 +1783,8 @@ var TOUR = __TOUR_DATA__;
       var p = bare(t0), q = bare(t1), vx = q[0] - p[0], vy = q[1] - p[1], l = Math.hypot(vx, vy) || 1;
       vx /= l; vy /= l;
       var s = side(c, m, p, vx, vy), nx = -vy * s, ny = vx * s;
-      function spot(t) { var o = bare(t); return [o[0] + nx * BESIDE, o[1] + ny * BESIDE]; }
+      var gap = BESIDE + (m.level || 0) * STEP;
+      function spot(t) { var o = bare(t); return [o[0] + nx * gap, o[1] + ny * gap]; }
       // small pieces, each black or white for what is behind it
       var PIECES = 24, last = spot(t0), middles = [];
       for (var j = 0; j < PIECES; j++) middles.push(spot(t0 + (t1 - t0) * (j + 0.5) / PIECES));
@@ -1519,7 +1802,7 @@ var TOUR = __TOUR_DATA__;
       for (var i = 0; i < PIECES; i++) {
         var next = spot(t0 + (t1 - t0) * (i + 1) / PIECES), seen = m.parts[Math.round((t0 + (t1 - t0) * (i + 0.5) / PIECES) * STEPS)];
         // equal neighbours are drawn as one stroke, so no joints show
-        var look = !(seen || ends || m.live) ? '' : (tone[i] ? '#fff' : '#000') + (seen || m.live ? '' : '-');
+        var look = !(seen || ends || m.live) ? '' : (red ? '#e00' : tone[i] ? '#fff' : '#000') + (seen || m.live ? '' : '-');
         if (look !== style) { stroke(last); style = look; begin = last; }
         if (i === PIECES - 1) stroke(next);
         last = next;
@@ -1528,11 +1811,11 @@ var TOUR = __TOUR_DATA__;
       [[t0 === 0, a, m.parts[0], 0], [t1 === 1, b, m.parts[STEPS], PIECES - 1]].forEach(function (d) {
         if (!d[0] || !(d[2] || m.live)) return;
         var q = flat(c, d[1]);
-        g.strokeStyle = g.fillStyle = tone[d[3]] ? '#fff' : '#000';
+        g.strokeStyle = g.fillStyle = red ? '#e00' : tone[d[3]] ? '#fff' : '#000';
         g.lineWidth = 1;
-        g.beginPath(); g.moveTo(q[0] + nx * 3, q[1] + ny * 3); g.lineTo(q[0] + nx * (BESIDE + 5), q[1] + ny * (BESIDE + 5)); g.stroke();
+        g.beginPath(); g.moveTo(q[0] + nx * 3, q[1] + ny * 3); g.lineTo(q[0] + nx * (gap + 5), q[1] + ny * (gap + 5)); g.stroke();
         g.lineWidth = 1.6;
-        g.beginPath(); g.arc(q[0] + nx * BESIDE, q[1] + ny * BESIDE, 3.5, 0, 7); g.fill();
+        g.beginPath(); g.arc(q[0] + nx * gap, q[1] + ny * gap, 3.5, 0, 7); g.fill();
       });
       // The text belongs to the middle of the line and turns with it. A clear
       // distance can run past the visitor; if its middle is out of view, the
@@ -1544,15 +1827,11 @@ var TOUR = __TOUR_DATA__;
         if (end >= 0) { mid = spot(end); tag = true; }
       }
       if (!mid) { m.el.style.display = 'none'; return; }
-      var font = Math.max(12, Math.min(15, 16 - (a[2] + b[2]) / 200)).toFixed(1);
+      var font = (elev ? 13.5 : Math.max(12, Math.min(15, 16 - (a[2] + b[2]) / 200))).toFixed(1);
       m.el.style.display = '';
-      if (m.font !== font) { m.el.style.fontSize = font + 'px'; m.font = font; m.w = 0; }
-      if (!m.w) {
-        m.w = m.el.offsetWidth; m.h = m.el.offsetHeight;
-        m.letters = Array.prototype.map.call(m.el.querySelectorAll('i'), function (el) {
-          return { el: el, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
-        });
-      }
+      textSize(m, font);
+      m.spots = [spot(t0), spot(t1), mid];
+      if (tight(m, l)) { m.el.style.display = 'none'; return; } // appears when the drawing is made larger
       // never upside down; upright text reads from the bottom to the top
       var turn = Math.atan2(vy, vx) * 180 / Math.PI, most = m.turn > 60 ? 85 : 75;
       while (turn > most) turn -= 180;
@@ -1562,6 +1841,7 @@ var TOUR = __TOUR_DATA__;
         turn = 0; nx = 0; ny = ((end ? -vy : vy) < -0.3) ? 1 : -1;
       }
       var ca = Math.cos(turn * Math.PI / 180), sa = Math.sin(turn * Math.PI / 180), off = m.h / 2 + 4, cx = mid[0] + nx * off, cy = mid[1] + ny * off;
+      m.spots = [spot(t0), spot(t1), [cx, cy]];
       m.el.style.transform = 'translate(' + (cx - m.w / 2).toFixed(1) + 'px,' + (cy - m.h / 2).toFixed(1) + 'px) rotate(' + turn.toFixed(2) + 'deg)';
       var bx = cx + ca * (m.w / 2 + 23), by = cy + sa * (m.w / 2 + 23); // the delete button, moved to the other end near the border
       m.el.classList.toggle('back', bx < 20 || by < 20 || bx > W - 20 || by > H - 20);
@@ -1569,25 +1849,38 @@ var TOUR = __TOUR_DATA__;
       m.white = ink.white;
       m.letters.forEach(function (t, k) { if (t.white !== ink.each[k]) { t.white = ink.each[k]; t.el.className = t.white ? 'white' : ''; } });
     }
+    var drawn = [];
     function drawSizes(c) {
       var lc = $('lines'), W = cv.clientWidth, H = cv.clientHeight, k = Math.min(window.devicePixelRatio || 1, 2);
       if (lc.width !== Math.round(W * k) || lc.height !== Math.round(H * k)) { lc.width = Math.round(W * k); lc.height = Math.round(H * k); }
       var g = lc.getContext('2d');
       g.setTransform(k, 0, 0, k, 0, 0);
       g.clearRect(0, 0, W, H);
+      if (flight) { // sizes come back when the picture stands still
+        dropLive();
+        dims.concat(elev ? elev.dims : []).forEach(function (m) { m.el.style.display = 'none'; m.parts = null; });
+        magnify(c);
+        return;
+      }
       g.lineWidth = 1.6; g.lineCap = 'butt';
       var from = over && (over.a || (first && first.p)), to = over && (over.b || over.p);
       if (!measuring || !from) dropLive();
-      else if (!live || !same(live.a, from) || !same(live.b, to)) {
+      else if (!live || !same(live.from, from) || !same(live.to, to)) {
         dropLive();
-        live = newDims(from, to);
+        var pair = elev ? level(from, to) : [from, to];
+        live = newDims(pair[0], pair[1]); live.from = from; live.to = to;
         live.gap = over.kind === 'gap';
         [live].concat(live.kin).forEach(function (m) { m.live = true; });
       }
       if (measuring && over && over.kind === 'line') glow(g, c, over, function (p) { return p; }, 5);
-      dims.forEach(function (m) { drawOne(g, c, m, W, H); });
-      if (live) [live].concat(live.kin).forEach(function (m) { drawOne(g, c, m, W, H); });
-      if ((dims.length || live) && (!light || light.key !== viewKey(c))) probe();
+      var list = dims.concat((elev ? elev.dims : []).filter(function (m) {
+        if (elev.sizes && (elev.shown || !m.furniture) && (m.pillars === undefined || m.pillars === wallLook.pillars) && !gone[m.key]) return true;
+        m.el.style.display = 'none';
+      }), live ? [live].concat(live.kin) : []);
+      drawn = list;
+      rows(c, list);
+      list.forEach(function (m) { drawOne(g, c, m, W, H); });
+      if ((dims.length || live || elev) && (!light || light.key !== viewKey(c))) probe();
       if (measuring) {
         if (first) marker(g, project(c, first.p), first.kind);
         if (over) marker(g, project(c, over.p), over.kind);
@@ -1745,6 +2038,771 @@ var TOUR = __TOUR_DATA__;
       ['left', 'top'].forEach(function (side, k) { c.style[side] = (planMap[0][k] + (planMap[1][k] - planMap[0][k]) * eye[k] / 1000) * 100 + '%'; });
       c.style.transform = 'rotate(' + (view.yaw * 180 / Math.PI - 90) + 'deg)';
     }
+    // ---------- wall elevation ----------
+    // A wall seen straight on without perspective. The camera is moved very far
+    // away (FAR inches) with a very narrow view, so the same drawing, snapping
+    // and measuring code works; at that distance the lines are parallel.
+    // Directions of a drawing: u to the right, v up, n towards the viewer.
+    var FAR = 20000, BACK = 14, EDGE = 6, // EDGE: how much is shown around the wall
+         picking = false, tapped = null, elev = null, flight = null, around = null;
+    function flatCamera() {
+      var w = elev, d = shift(flatPoint(w, w.cx, w.cz), w.n, FAR);
+      var W = cv.clientWidth * w.scale, H = cv.clientHeight * w.scale;
+      return { eye: d, fwd: [-w.n[0], -w.n[1], -w.n[2]], right: w.u, up: w.v, th: cv.clientHeight / 2 * w.scale / FAR, near: FAR - w.cut, far: FAR + BACK, flat: true, white: 1,
+               crop: [0.5 + (w.x0 - EDGE - w.cx) / W, 0.5 + (w.z0 - EDGE - w.cz) / H, 0.5 + (w.x1 + EDGE - w.cx) / W, 0.5 + (w.z1 + EDGE - w.cz) / H] };
+    }
+    // The spot x, z of the drawing, and the other way round. On a wall z is the
+    // height in the model; seen from above it counts from where the visitor stands.
+    function flatPoint(w, x, z) { return shift(shift(w.at, w.u, x), w.v, z + w.base - times(w.at, w.v)); }
+    function flatSpot(p) { return [times(minus(p, elev.at), elev.u), times(p, elev.v) - elev.base]; }
+    function onWall(x, y) { return [elev.cx + (x - cv.clientWidth / 2) * elev.scale, elev.cz - (y - cv.clientHeight / 2) * elev.scale]; }
+    // Keeps the wall spot p under the screen spot x, y. scale: inches per pixel.
+    function holdFlat(p, x, y, scale) {
+      var w = elev;
+      if (!p || flight) return;
+      w.scale = Math.max(0.02, Math.min(w.fit * 2.5, scale));
+      w.cx = Math.max(w.x0, Math.min(w.x1, p[0] - (x - cv.clientWidth / 2) * w.scale));
+      w.cz = Math.max(w.z0 - w.fit * 100, Math.min(w.z1, p[1] + (y - cv.clientHeight / 2) * w.scale));
+      draw();
+    }
+    function fitWall(w) {
+      var W = cv.clientWidth, H = cv.clientHeight, side = W < 600 ? 50 : 90, top = 84, below = {};
+      w.dims.forEach(function (m) { if (m.row && m.always && m.pillars !== false) below[m.row] = 1; });
+      var foot = H < 500 ? 120 : W < 600 ? 208 + STEP * Object.keys(below).length : 190;
+      if (w.plan) { // rows of sizes on all four sides
+        var q = w.rows, wing = 34, l = wing + STEP * (1 + (q['10'] || 0)), rgt = 12 + (q['11'] ? wing : 0);
+        top = 70 + (q['01'] ? wing : 0); foot = (H < 500 ? 90 : 160) + wing + STEP * (q['00'] || 0);
+        w.fit = w.scale = Math.max((w.x1 - w.x0) / (W - l - rgt), (w.z1 - w.z0) / (H - top - foot));
+        w.cx = (w.x0 + w.x1) / 2 + (rgt - l) / 2 * w.scale; w.cz = (w.z0 + w.z1) / 2 - (foot - top) / 2 * w.scale;
+        return;
+      }
+      w.fit = w.scale = Math.max((w.x1 - w.x0) / (W - side * 2), (w.z1 - w.z0) / (H - top - foot));
+      w.cx = (w.x0 + w.x1) / 2; w.cz = (w.z0 + w.z1) / 2 - (foot - top) / 2 * w.scale;
+      if (W >= 600) { // to the left, away from the buttons
+        var half = (w.x1 - w.x0) / 2 / w.scale, over = W / 2 + half + 20 - (W - 342);
+        w.cx += Math.max(0, Math.min(over, W / 2 - half - 60)) * w.scale;
+      }
+    }
+    function away(o, d, most) { var h = scene.ray(o, d, most); return h ? h.t : most; }
+    function shift(p, d, t) { return [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]; }
+
+    // The wall in a level direction from the visitor. It is looked up just
+    // under the ceiling, where no furniture is in the way.
+    function wallTowards(dir, past, hide) { // past: looks only beyond this distance
+      var old = scene.hidden;
+      scene.hidden = hide || (wallLook.pillars ? null : roomFrame().middle);
+      var w = wallAt(dir, past);
+      scene.hidden = old;
+      return w;
+    }
+    function wallAt(dir, past) {
+      var floor = pts[current].floorZ, top = 0;
+      [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].forEach(function (o) {
+        var t = away([eye[0] + o[0], eye[1] + o[1], floor + 60], [0, 0, 1], 260);
+        if (t < 259) top = Math.max(top, t + 60);
+      });
+      var h = floor + (top ? top - 4 : 78), hit = scene.ray(shift([eye[0], eye[1], h], dir, past || 0), dir, 1500);
+      if (!hit || Math.abs(hit.n[2]) > 0.1) return null;
+      var n = [hit.n[0], hit.n[1], 0], l = Math.hypot(n[0], n[1]);
+      if (times(n, dir) > 0) l = -l;
+      n = [n[0] / l, n[1] / l, 0];
+      return { n: n, u: [-n[1], n[0], 0], v: [0, 0, 1], base: 0, i: hit.i, at: hit.p, h: h, floor: floor };
+    }
+    // Finds the borders, the openings and the loose furniture of a wall.
+    function readWall(w) {
+      var UP = [0, 0, 1], old = scene.hidden, minusU = [-w.u[0], -w.u[1], 0], middle = roomFrame().middle;
+      w.own = !!middle[w.i]; // the wall is itself a partition or a pillar
+      scene.hidden = w.own ? null : middle;
+      var q = shift(w.at, w.n, 1.5);
+      function reach(d, out) { // starts an inch back, so that a corner right beside the spot is not missed
+        var o = shift(shift(q, d, -1), w.n, out);
+        return Math.max(away(o, d, 1200), away(shift(o, UP, -9), d, 1200)) - 1;
+      }
+      // a column at the wall does not end it: from further out one sees past it
+      var OUT = 36, left0 = reach(minusU, 0), right0 = reach(w.u, 0), left = Math.max(left0, reach(minusU, OUT)), right = Math.max(right0, reach(w.u, OUT));
+      // a beam can stand out over the wall: most of the wall counts
+      var depth = {}, all = 0, i, k;
+      for (i = 0; i < 16; i++) for (k = 0; k < 6; k++) {
+        var o = shift(shift(q, w.u, -left + (left + right) * (i + 0.5) / 16), UP, w.floor + 8 + (w.h - w.floor - 8) * k / 5 - q[2]);
+        var t = scene.ray(o, [-w.n[0], -w.n[1], 0], 16);
+        all++;
+        if (t && Math.abs(times(t.n, w.n)) > 0.99) { var key = Math.round((t.t - 1.5) * 4) / 4; depth[key] = (depth[key] || 0) + 1; }
+      }
+      var most = Object.keys(depth).map(Number).filter(function (d) { return depth[d] >= all * 0.25; }).sort(function (a, b) { return a - b; });
+      if (most.length) w.at = shift(w.at, w.n, -most[most.length - 1]);
+      var top = 0;
+      q = shift(w.at, w.n, 2);
+      [-20, 0, 20].forEach(function (x) {
+        if (x < -left || x > right) return;
+        var t = away(shift(shift(q, w.u, x), UP, w.h - q[2] - 1), UP, 200);
+        if (t < 199) top = Math.max(top, w.h - 1 + t);
+      });
+      w.z0 = w.floor; w.z1 = top || w.floor + 108;
+      w.x0 = -left; w.x1 = right;
+
+      // what the wall itself covers, on a grid of 1 inch
+      var gw = Math.ceil(w.x1 - w.x0), gh = Math.ceil(w.z1 - w.z0), grid = new Uint8Array(gw * gh), us = [w.x0, w.x1], zs = [w.z0, w.z1], base = times(w.at, w.u);
+      scene.inPlane(w.n, times(w.at, w.n), function (tri) {
+        var a = tri.map(function (p) { return [times(p, w.u) - base - w.x0, p[2] - w.z0]; });
+        a.forEach(function (p) { us.push(p[0] + w.x0); zs.push(p[1] + w.z0); });
+        var y0 = Math.max(0, Math.floor(Math.min(a[0][1], a[1][1], a[2][1]))), y1 = Math.min(gh - 1, Math.ceil(Math.max(a[0][1], a[1][1], a[2][1])));
+        for (var y = y0; y <= y1; y++) {
+          var lo = Infinity, hi = -Infinity, yy = y + 0.5;
+          for (var e = 0; e < 3; e++) {
+            var p = a[e], r = a[(e + 1) % 3];
+            if ((p[1] <= yy) === (r[1] <= yy)) continue;
+            var x = p[0] + (r[0] - p[0]) * (yy - p[1]) / (r[1] - p[1]);
+            lo = Math.min(lo, x); hi = Math.max(hi, x);
+          }
+          for (var c = Math.max(0, Math.round(lo)); c < Math.min(gw, Math.round(hi)); c++) grid[y * gw + c] = 1;
+        }
+      });
+      function snap(v, list, reach) { var best = v, d = reach; list.forEach(function (x) { if (Math.abs(x - v) < d) { d = Math.abs(x - v); best = x; } }); return best; }
+      var used = [], c0 = Math.max(0, Math.min(gw - 1, Math.round(-w.x0))), start = -1;
+      for (i = 0; i < gw; i++) { for (k = 0; k < gh && !grid[k * gw + i]; k++); used.push(k < gh); }
+      // beyond the first things that stand out: narrow ones are columns, others end the wall
+      function standsOut(x) {
+        return [w.h, w.floor + (w.h - w.floor) * 0.4].every(function (z) { var o = shift(shift(w.at, w.u, x), w.n, OUT); o[2] = z; return away(o, [-w.n[0], -w.n[1], 0], OUT) < OUT - 2.5; });
+      }
+      function past(from, to) {
+        for (var i = from, open = -1; i <= to; i++) {
+          var on = i < to && standsOut(w.x0 + i + 0.5);
+          if (on && open < 0) open = i;
+          if (!on && open >= 0) { for (var c = open; c < i; c++) used[c] = i - open <= COLUMN; open = -1; }
+        }
+      }
+      if (left > left0 + 1) past(0, Math.min(gw, Math.ceil(left - left0) + 1));
+      if (right > right0 + 1) past(Math.max(0, Math.floor(left + right0) - 1), gw);
+      for (i = 0; i < 12 && start < 0; i++) start = used[c0 - i] ? c0 - i : used[c0 + i] ? c0 + i : -1;
+      w.holes = [];
+      if (start >= 0) {
+        var from = start, to = start;
+        while (from > 0 && (used[from - 1] || used[from - 2] || used[from - 3])) from--;
+        while (to < gw - 1 && (used[to + 1] || used[to + 2] || used[to + 3])) to++;
+        var X0 = w.x0;
+        if (from > 3) w.x0 = snap(X0 + from, us, 2.5);
+        if (to < gw - 4) w.x1 = snap(X0 + to + 1, us, 2.5);
+        // doors and windows: empty rectangles inside the wall
+        var done = new Uint8Array(gw * gh);
+        for (var g = 0; g < gw * gh; g++) {
+          var gx = g % gw;
+          if (grid[g] || done[g] || gx < from || gx > to) continue;
+          var stack = [g], n = 0, bx = [gw, -1, gh, -1];
+          done[g] = 1;
+          while (stack.length) {
+            var v = stack.pop(), x = v % gw, y = (v - x) / gw;
+            n++;
+            if (x < bx[0]) bx[0] = x; if (x > bx[1]) bx[1] = x; if (y < bx[2]) bx[2] = y; if (y > bx[3]) bx[3] = y;
+            [x > from && v - 1, x < to && v + 1, y > 0 && v - gw, y < gh - 1 && v + gw].forEach(function (m) { if (m !== false && !grid[m] && !done[m]) { done[m] = 1; stack.push(m); } });
+          }
+          var ow = bx[1] - bx[0] + 1, oh = bx[3] - bx[2] + 1;
+          if (ow < 14 || oh < 14 || n < ow * oh * 0.75 || (ow > (to - from) * 0.95 && oh > gh * 0.9)) continue;
+          w.holes.push({ x0: snap(X0 + bx[0], us, 1.6), x1: snap(X0 + bx[1] + 1, us, 1.6), z0: snap(w.z0 + bx[2], zs, 1.6), z1: snap(w.z0 + bx[3] + 1, zs, 1.6) });
+        }
+        w.holes = w.holes.slice(0, 12);
+      }
+      w.single = w.x0 > -left + 3 && w.x1 < right - 3 && w.x1 - w.x0 <= COLUMN; // a face of a column
+      w.room = 0;
+      for (i = 0; i < 5; i++) { // a column can stand before the middle
+        [0, 14, 26].forEach(function (down) { // or a beam run along the wall
+          var o = shift(shift(shift(w.at, UP, w.h - down - w.at[2]), w.n, 2), w.u, w.x0 + (w.x1 - w.x0) * (i + 0.5) / 5), t = away(o, w.n, 1500) + 2;
+          if (t > w.room + 1) { w.room = t; w.look = w.h - down; }
+        });
+      }
+      scene.hidden = null;
+      w.columns = findColumns(w);
+      addMiddle(w);
+      scene.hidden = old;
+      return w;
+    }
+    // Columns between the visitor's side of the room and the wall. Something is
+    // a column when it is narrow and deep enough and goes from floor to ceiling.
+    var COLUMN = 48;
+    // Marks the columns that stand free in the room, and adds the partitions.
+    function addMiddle(w) {
+      var f = roomFrame();
+      w.columns.forEach(function (c) { c.middle = !!f.middle[c.i] || (c.near > 3 && c.x0 > w.x0 + 1 && c.x1 < w.x1 - 1); });
+      f.parts.forEach(function (g) {
+        var b = groupBox(g.members, w), old = null;
+        if (b.hi[0] < w.x0 || b.lo[0] > w.x1 || b.lo[1] > w.room || b.lo[1] < (w.own ? 3 : -3)) return;
+        w.columns = w.columns.filter(function (c) { // found twice: its own box is the exact one
+          var same = g.has[c.i] && Math.abs(c.x0 - b.lo[0]) < 3 && Math.abs(c.x1 - b.hi[0]) < 3;
+          if (same) old = c;
+          return !same;
+        });
+        if (!old && w.columns.some(function (c) { return g.has[c.i]; })) return; // several columns in one group
+        w.columns.push({ x0: Math.max(w.x0, b.lo[0]), x1: Math.min(w.x1, b.hi[0]), near: b.lo[1], far: b.hi[1], i: -1, middle: true });
+      });
+      w.columns.sort(function (a, b) { return a.x0 - b.x0; });
+      w.middle = w.columns.some(function (c) { return c.middle; });
+    }
+    function groupBox(members, w) {
+      var lo = [1e9, 1e9], hi = [-1e9, -1e9], at = [times(w.at, w.u), times(w.at, w.n)];
+      scene.boxes([w.u, w.n, [0, 0, 1]], members).forEach(function (b) { for (var k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], b.lo[k] - at[k]); hi[k] = Math.max(hi[k], b.hi[k] - at[k]); } });
+      return { lo: lo, hi: hi };
+    }
+    function findColumns(w) {
+      var out = [], runs = [], step = 3, n = w.n, back = [-n[0], -n[1], 0], side = [-w.u[0], -w.u[1], 0], full = w.room - 3;
+      function spot(x, z, d) { var p = shift(shift(w.at, w.u, x), n, d); p[2] = z; return p; }
+      function check(r) {
+        var mid = (r.a + r.b) / 2, d = r.d, a, b;
+        if (r.b - r.a > COLUMN || out.some(function (c) { return mid > c.x0 && mid < c.x1 && d > c.near - 1 && d < c.far + 1; })) return;
+        if (![0.75, 0.5, 0.25, 0.05].every(function (k) { return away(spot(mid, w.z0 + (w.z1 - w.z0) * k, d + 3), back, 7) < 7; })) return;
+        var thick = 1 + away(spot(mid, w.look, d - 1), back, COLUMN + 1);
+        if (thick < 3 || thick > COLUMN) return;
+        // its two sides, at the middle of its depth; behind a mere surface there are none
+        a = r.a <= w.x0 + step ? w.x0 : r.a - 15 + away(spot(r.a - 15, w.look, d - thick / 2), w.u, 60); // in a corner: up to the side wall
+        b = r.b >= w.x1 - step ? w.x1 : r.b + 15 - away(spot(r.b + 15, w.look, d - thick / 2), side, 60);
+        if (a > r.a + 0.1 || b < r.b - 0.1 || b - a < 3 || b - a > COLUMN) return;
+        var it = scene.ray(spot(mid, w.look, d + 3), back, 7);
+        out.push({ x0: a, x1: b, near: d - thick, far: d, i: it ? it.i : -1 });
+      }
+      for (var x = w.x0 + 1; x < w.x1; x += step) {
+        for (var d = full, k = 0; k < 10; k++) { // everything on the way to the wall
+          d -= away(spot(x, w.look, d), back, d);
+          if (d < 2.5) break;
+          var run = runs.filter(function (r) { return r.b === x - step && Math.abs(r.last - d) < 8; })[0];
+          if (run) { run.b = x; run.last = d; run.d = Math.max(run.d, d); } else runs.push({ a: x, b: x, d: d, last: d });
+        }
+      }
+      runs.sort(function (a, b) { return b.d - a.d; }).slice(0, 60).forEach(check);
+      return out.sort(function (a, b) { return a.x0 - b.x0; });
+    }
+    // Loose things are everything that stands out more than STAND from the wall
+    // and is not part of the building, with whatever touches them. Switches,
+    // panels, frames and other thin things on the wall always stay.
+    var STAND = 10;
+    function sortFurniture(w) {
+      var here = [times(w.at, w.u), times(w.at, w.n), 0], tall = (w.z1 - w.z0) * 0.8;
+      var list = scene.boxes([w.u, w.n, [0, 0, 1]]);
+      w.without = new Uint8Array(scene.count); w.withAll = new Uint8Array(scene.count);
+      var items = [], shown = [];
+      w.things = []; w.objects = [];
+      list.forEach(function (b) {
+        for (var k = 0; k < 2; k++) { b.lo[k] -= here[k]; b.hi[k] -= here[k]; }
+        if (roomFrame().middle[b.i]) return; // has its own button
+        if (b.faceMe) { w.without[b.i] = 1; w.withAll[b.i] = b.lo[1] > 36 ? 1 : 0; return; }
+        if (b.hi[1] < 3.5 && b.lo[1] > -1 && b.hi[0] - b.lo[0] < (w.x1 - w.x0) * 0.95) b.flat = true;
+        if (b.hi[1] < 3.5 || b.lo[1] > w.room || b.hi[0] < w.x0 - 60 || b.lo[0] > w.x1 + 60) return;
+        var low = b.hi[2] < w.z0 + 2, broad = Math.min(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]);
+        if ((low && (b.lo[2] < w.z0 - 0.5 || broad > 100)) || b.lo[2] > w.z1 - 2 || b.lo[1] < -BACK) return; // floor, ceiling, other rooms
+        b.rug = low && broad > 24; // does not join the things that stand on it
+        var high = b.hi[2] - b.lo[2] > tall;
+        if (b.hi[0] - b.lo[0] > 3 && b.hi[2] - b.lo[2] > 3 && !(b.hi[0] - b.lo[0] > (w.x1 - w.x0) * 0.95 && high)) w.things.push({ i: b.i, box: [b.lo[0], b.hi[0], b.lo[2], b.hi[2]] });
+        if (w.columns.some(function (c) { return c.i === b.i || (high && b.lo[0] > c.x0 - 2 && b.hi[0] < c.x1 + 2 && b.lo[1] > c.near - 2 && b.hi[1] < c.far + 2); })) return;
+        if (high && (b.lo[1] < -1 || b.hi[0] - b.lo[0] < 14)) return; // side walls and columns
+        b.loose = b.hi[1] > STAND; b.near = b.lo[1]; b.side = Math.min(b.lo[0] - w.x0, w.x1 - b.hi[0]); b.up = null;
+        items.push(b);
+      });
+      function head(b) { while (b.up) b = b.up; return b; }
+      for (var i = 0; i < items.length; i++) for (var j = i + 1; j < items.length; j++) {
+        var a = items[i], b = items[j];
+        if (a.rug || b.rug || [0, 1, 2].some(function (k) { return a.lo[k] > b.hi[k] + 0.5 || b.lo[k] > a.hi[k] + 0.5; })) continue;
+        a = head(a); b = head(b);
+        if (a === b) continue;
+        b.up = a; a.loose = a.loose || b.loose; a.near = Math.min(a.near, b.near); a.side = Math.min(a.side, b.side);
+      }
+      items.forEach(function (b) {
+        var h = head(b);
+        if (!h.loose) return;
+        w.without[b.i] = 1;
+        // shown on request: what stands at this wall, not in the middle of the room or at a wall beside it
+        if (h.near > 24 || (h.near > 4 && Math.max(0, h.side) < h.near)) w.withAll[b.i] = 1;
+        else shown.push(b);
+      });
+      w.front = shown.reduce(function (d, b) { return Math.max(d, b.hi[1]); }, 0);
+      w.objects = furnitureOf(w, shown, list).filter(function (a) {
+        return a.hi[0] - a.lo[0] < (w.x1 - w.x0) * 0.95 || a.hi[2] - a.lo[2] < tall; // not a wall of its own
+      }).filter(function (a, i, all) {
+        var wide = a.hi[0] - a.lo[0];
+        // mostly behind something at least as high
+        return !all.some(function (b) { return b !== a && b.hi[1] > a.hi[1] && b.hi[2] > a.hi[2] - 2 && b.lo[2] < a.lo[2] + 2 && Math.min(a.hi[0], b.hi[0]) - Math.max(a.lo[0], b.lo[0]) > wide * 0.6; });
+      });
+    }
+    // The single pieces of furniture, as the designer grouped them: the
+    // outermost group that holds nothing but parts that touch each other.
+    // What only stands or lies on a piece of furniture is left out.
+    function furnitureOf(w, shown, list) {
+      var mine = {}, inside = {}, whole = {}, out = [];
+      function grow(o, b) { for (var k = 0; k < 3; k++) { o.lo[k] = Math.min(o.lo[k], b.lo[k]); o.hi[k] = Math.max(o.hi[k], b.hi[k]); } }
+      function boxOf(parts) { var o = { lo: parts[0].lo.slice(), hi: parts[0].hi.slice(), parts: parts }; parts.forEach(function (b) { grow(o, b); }); return o; }
+      shown.forEach(function (b) { mine[b.i] = b; });
+      list.forEach(function (b) { for (var g = b.i; g >= 0; g = scene.parent(g)) { (inside[g] = inside[g] || []).push(b); } });
+      function one(g) { // one piece of furniture?
+        if (whole[g] !== undefined) return whole[g];
+        var parts = inside[g], left, reached;
+        if (!parts.every(function (b) { return mine[b.i] || b.flat; }) || parts.length > 1500) return (whole[g] = false);
+        left = parts.slice(1); reached = [parts[0]];
+        while (reached.length && left.length) {
+          var a = reached.pop();
+          left = left.filter(function (b) {
+            if ([0, 1, 2].some(function (k) { return a.lo[k] > b.hi[k] + 0.5 || b.lo[k] > a.hi[k] + 0.5; })) return true;
+            reached.push(b);
+          });
+        }
+        return (whole[g] = !left.length);
+      }
+      var taken = {};
+      shown.forEach(function (b) {
+        var top = b.i;
+        for (var g = b.i; g >= 0; g = scene.parent(g)) if (one(g)) top = g;
+        if (taken[top]) return;
+        taken[top] = 1;
+        var parts = one(top) ? inside[top] : [b], o = boxOf(parts), wide = o.hi[0] - o.lo[0];
+        // small things that are part of the group but only stand on top of it
+        var body = 0;
+        parts.forEach(function (p) { if (p.hi[0] - p.lo[0] >= wide * 0.6) body = Math.max(body, p.hi[2]); });
+        var kept = parts.filter(function (p) { return !body || p.lo[2] < body - 1 || p.hi[0] - p.lo[0] >= wide * 0.45; });
+        // and handles and the like, which stick out a little
+        var base = o.lo[2], tall = o.hi[2] - o.lo[2];
+        kept = kept.filter(function (p) { return p.lo[2] < base + 1 || p.hi[0] - p.lo[0] >= wide * 0.45 || p.hi[2] - p.lo[2] >= tall * 0.3; });
+        if (kept.length) o = boxOf(kept);
+        if (o.hi[0] - o.lo[0] >= 6 && o.hi[2] - o.lo[2] >= 6 && o.hi[0] > w.x0 && o.lo[0] < w.x1) out.push(o);
+      });
+      function size(o) { return (o.hi[0] - o.lo[0]) * (o.hi[2] - o.lo[2]); }
+      function shared(a, b, k) { return Math.min(a.hi[k], b.hi[k]) - Math.max(a.lo[k], b.lo[k]); }
+      return out.filter(function (a) {
+        return a.lo[2] < w.z0 + 6 || !out.some(function (b) {
+          return b !== a && size(b) > size(a) && b.lo[2] < a.lo[2] && a.lo[2] < b.hi[2] + 1.5 && shared(a, b, 0) > (a.hi[0] - a.lo[0]) * 0.6 && shared(a, b, 1) > 0;
+        });
+      }).sort(function (a, b) { return a.lo[0] - b.lo[0]; }).slice(0, 24);
+    }
+    // An automatic size. It can be erased; its key stays the same when the drawing is made again.
+    var gone = {};
+    function autoDim(a, b, c) {
+      var m = newDim(a, b, c);
+      m.sure = true; m.key = a.concat(b).map(function (v) { return Math.round(v * 8); }).join();
+      return m;
+    }
+    // This size may move to the other edge of its thing, wide inches along axis.
+    function sided(m, axis, wide, right, free) { m.axis = axis; m.width = wide; m.right = m.home = right; m.free = free || [99, 99]; return m; }
+    function wallDims(w) {
+      function p(x, z) { return flatPoint(w, x, z); }
+      var one = autoDim;
+      var mid = p((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2);
+      w.dims = [one(p(w.x0, w.z0), p(w.x1, w.z0), mid), one(p(w.x0, w.z0), p(w.x0, w.z1), mid)];
+      w.dims.forEach(function (m) { m.always = true; });
+      w.holes.forEach(function (o) {
+        var c = p((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2);
+        w.dims.push(one(p(o.x0, o.z1), p(o.x1, o.z1), c), sided(one(p(o.x1, o.z0), p(o.x1, o.z1), c), w.u, o.x1 - o.x0, true));
+      });
+      // Rows under the wall: the widths of what stands on the floor and the
+      // free wall between. What overlaps goes into a second row.
+      function chain(list, name, furniture, first, pillars) {
+        var rows = [];
+        list.forEach(function (o) {
+          var r = 0;
+          while (rows[r] && rows[r][rows[r].length - 1].x1 > o.x0 + 0.5) r++;
+          (rows[r] = rows[r] || []).push(o);
+        });
+        rows.forEach(function (row, r) {
+          var x = w.x0;
+          function piece(a, b) {
+            if (b - a < 1) return;
+            var m = one(p(a, w.z0), p(b, w.z0), mid);
+            m.row = name + r; m.first = first - r; m.furniture = furniture; m.pillars = pillars; m.always = true; w.dims.push(m);
+          }
+          row.forEach(function (o) { if (!r) piece(x, Math.max(x, o.x0)); piece(Math.max(w.x0, o.x0), Math.min(w.x1, o.x1)); x = Math.max(x, o.x1); });
+          if (!r) piece(x, w.x1);
+        });
+      }
+      var things = w.objects.map(function (o) { return { x0: o.lo[0], x1: o.hi[0], z0: Math.max(w.z0, o.lo[2]), z1: Math.min(w.z1, o.hi[2]) }; });
+      function hangs(o) { return o.z0 > w.z0 + 6; }
+      chain(things.filter(function (o) { return !hangs(o); }), 'floor', true, 9);
+      if (w.middle) { // once with the free ones and once without
+        chain(w.columns, 'column', false, 5, true);
+        chain(w.columns.filter(function (c) { return !c.middle; }), 'fixed', false, 5, false);
+      } else chain(w.columns, 'column', false, 5);
+      things.forEach(function (o, i) {
+        // the height goes to the side with more free wall
+        function free(x, dir) {
+          return things.concat(w.holes).reduce(function (d, t) {
+            if (t === o || t.z0 > o.z1 || t.z1 < o.z0) return d;
+            var gap = dir > 0 ? t.x0 - x : x - t.x1;
+            return gap > -2 ? Math.min(d, Math.max(0, gap)) : (dir > 0 ? t.x1 > x && t.x0 < x : t.x0 < x && t.x1 > x) ? 0 : d;
+          }, dir > 0 ? w.x1 - x : x - w.x0);
+        }
+        var room = [free(o.x1, 1), free(o.x0, -1)], right = room[0] >= Math.min(24, room[1]), x = right ? o.x1 : o.x0, c = p((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2);
+        function height(a, b) { var m = one(p(x, a), p(x, b), c); m.furniture = true; m.row = 'height' + i; sided(m, w.u, o.x1 - o.x0, right, room); w.dims.push(m); }
+        height(hangs(o) ? o.z0 : w.z0, o.z1);
+        if (!hangs(o)) return;
+        height(w.z0, o.z0); // how high it hangs
+        var m = one(p(o.x0, o.z1), p(o.x1, o.z1), c); m.furniture = true; w.dims.push(m);
+      });
+    }
+    function showFurniture(on) {
+      var w = elev;
+      var deep = w.columns.reduce(function (d, c) { return c.middle && !wallLook.pillars ? d : Math.max(d, c.far + 1); }, STAND);
+      w.shown = on; if (!w.plan) w.cut = Math.min(Math.max(deep, on ? w.front + 1 : 0), Math.max(STAND, w.room - 1));
+      var hide = on ? w.withAll : w.without, middle = roomFrame().middle;
+      scene.hidden = wallLook.pillars ? hide : hide.map(function (v, i) { return v || middle[i]; });
+      over = null; draw();
+    }
+    // ---------- the room from above ----------
+    // The same flat drawing, looking straight down. Everything that hangs
+    // from the ceiling is left out, and the ceiling itself is cut away.
+    function readFrame(hide) {
+      var floor = pts[current].floorZ, old = scene.hidden, hits = [], u = null, k, i;
+      scene.hidden = hide;
+      for (i = 0; i < 90; i++) {
+        var a = i * Math.PI / 45, t = wallTowards([Math.sin(a), Math.cos(a), 0], 0, hide);
+        if (!t) continue;
+        [14, 26].forEach(function (down) { // the wall behind a beam
+          var h = scene.ray([eye[0], eye[1], t.h - down], [Math.sin(a), Math.cos(a), 0], 1500);
+          if (!h || Math.abs(times(h.n, t.n)) < 0.99) return;
+          var more = times(minus(t.at, h.p), t.n);
+          if (more > 0.5 && more < 30) t.at = h.p;
+        });
+        hits.push(t);
+      }
+      // the drawing follows the walls and keeps the directions of the floor plan
+      var votes = {};
+      hits.forEach(function (h) { k = (((Math.round(Math.atan2(h.n[1], h.n[0]) * 180 / Math.PI) % 90) + 135) % 90) - 45; (votes[k] = votes[k] || []).push(h); });
+      k = Object.keys(votes).sort(function (a, b) { return votes[b].length - votes[a].length; })[0];
+      if (k === undefined) { scene.hidden = old; return null; }
+      [1, -1].forEach(function (sign) { [0, 1].forEach(function (turn) {
+        var n = votes[k][0].n, d = turn ? [-n[1] * sign, n[0] * sign, 0] : [n[0] * sign, n[1] * sign, 0];
+        if (!u || d[0] > u[0]) u = d;
+      }); });
+      var w = { plan: true, u: u, v: [-u[1], u[0], 0], n: [0, 0, 1], at: [eye[0], eye[1], floor], floor: floor, holes: [], columns: [], x0: 0, x1: 0, z0: 0, z1: 0 };
+      w.base = times(w.at, w.v);
+      w.seen = [0, 0, 0, 0]; // everything that was hit: also what is seen past a partition
+      hits.forEach(function (h) {
+        var d = minus(h.at, w.at), x = times(d, w.u), y = times(d, w.v), e = w.seen;
+        w.seen = [Math.min(e[0], x), Math.max(e[1], x), Math.min(e[2], y), Math.max(e[3], y)];
+        if (Math.abs(times(h.n, w.u)) > 0.98) { w.x0 = Math.min(w.x0, x); w.x1 = Math.max(w.x1, x); }
+        if (Math.abs(times(h.n, w.v)) > 0.98) { w.z0 = Math.min(w.z0, y); w.z1 = Math.max(w.z1, y); }
+      });
+      if (w.x1 - w.x0 < 24 || w.z1 - w.z0 < 24) { scene.hidden = old; return null; }
+      // the ceiling: the lowest height that a good part of the room has
+      var tops = [], N = 7;
+      for (i = 0; i < N * N; i++) {
+        var o = flatPoint(w, w.x0 + (w.x1 - w.x0) * (i % N + 0.5) / N, w.z0 + (w.z1 - w.z0) * (Math.floor(i / N) + 0.5) / N);
+        o[2] = floor + 86;
+        tops.push(86 + away(o, [0, 0, 1], 300));
+      }
+      tops.sort(function (a, b) { return a - b; });
+      w.top = 386;
+      for (i = 0; i + 7 < tops.length; i++) if (tops[i + 7] - tops[i] < 1.5) { w.top = tops[i]; break; }
+      scene.hidden = old;
+      return w;
+    }
+    // The outline of the room around the visitor, with what stands inside it
+    // and belongs to the building: free pillars and partition walls. middle
+    // holds a 1 for each of their places. Hiding them can show more of the room.
+    var framed = null;
+    function roomFrame() {
+      var key = current + '|' + eye.slice(0, 2).map(Math.round).join();
+      if (framed && framed.key === key) return framed;
+      var f = framed = { key: key, w: null, middle: new Uint8Array(scene.count), parts: [] };
+      for (var i = 0; i < 4; i++) {
+        var w = readFrame(f.middle), n = f.parts.length;
+        if (!w) break;
+        f.w = w;
+        findMiddle(w, f);
+        if (f.parts.length === n) break;
+      }
+      return f;
+    }
+    function findMiddle(w, f) {
+      var list = scene.boxes([w.u, w.v, [0, 0, 1]]), base = times(w.at, w.u), groups = {}, old = scene.hidden;
+      list.forEach(function (b) {
+        for (var g = b.i; g >= 0; g = scene.parent(g)) {
+          var t = groups[g] = groups[g] || { i: g, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], members: [], face: false };
+          for (var k = 0; k < 3; k++) { t.lo[k] = Math.min(t.lo[k], b.lo[k]); t.hi[k] = Math.max(t.hi[k], b.hi[k]); }
+          t.members.push(b.i); t.face = t.face || b.faceMe;
+        }
+      });
+      scene.hidden = f.middle;
+      Object.keys(groups).map(Number).sort(function (a, b) { return a - b; }).forEach(function (g) { // the outer groups first
+        var t = groups[g], o = [base, w.base, w.floor], lo = t.lo.map(function (v, k) { return v - o[k]; }), hi = t.hi.map(function (v, k) { return v - o[k]; });
+        if (t.face || f.middle[t.members[0]] || lo[2] > 6 || hi[2] < w.top * 0.6) return;
+        var size = [hi[0] - lo[0], hi[1] - lo[1]], from = [w.seen[0], w.seen[2]], to = [w.seen[1], w.seen[3]];
+        if (Math.min(size[0], size[1]) < 1 || size[0] > (to[0] - from[0]) * 0.95 || size[1] > (to[1] - from[1]) * 0.95) return;
+        var gaps = [lo[0] - from[0], to[0] - hi[0], lo[1] - from[1], to[1] - hi[1]], full = hi[2] > w.top * 0.95;
+        if (Math.min.apply(null, gaps) < -8) return; // not in this room
+        if (!(full && Math.min.apply(null, gaps) > 3) && !partition()) return;
+        var part = { members: t.members, has: {}, box: [lo[0], hi[0], lo[1], hi[1]] };
+        t.members.forEach(function (i) { f.middle[i] = 1; part.has[i] = 1; });
+        f.parts.push(part);
+
+        // A thin upright wall away from the walls beside it, and with a free
+        // end that one can walk around.
+        function partition() {
+          var k = size[0] > size[1] ? 0 : 1, j = 1 - k;
+          if (size[j] > 14 || size[k] < 24 || gaps[j * 2] < 12 || gaps[j * 2 + 1] < 12) return false;
+          return [0, 1].some(function (end) {
+            if (gaps[k * 2 + end] < 12) return false;
+            var out = end ? 1 : -1, tip = end ? hi[k] : lo[k], z = Math.min(hi[2], w.top) - 5;
+            function spot(along, across) { var p = k ? flatPoint(w, across, along) : flatPoint(w, along, across); p[2] = w.floor + z; return p; }
+            var path = [spot(tip - out * 8, lo[j] - 8), spot(tip + out * 8, lo[j] - 8), spot(tip + out * 8, hi[j] + 8), spot(tip - out * 8, hi[j] + 8)];
+            return [0, 1, 2].every(function (i) {
+              var d = minus(path[i + 1], path[i]), l = Math.hypot(d[0], d[1]);
+              return !scene.ray(path[i], [d[0] / l, d[1] / l, 0], l);
+            });
+          });
+        }
+      });
+      scene.hidden = old;
+    }
+    function readPlan() {
+      var f = roomFrame(), w = f.w, old = scene.hidden;
+      if (!w) return null;
+      w = Object.assign({}, w, { middle: f.parts.length > 0 });
+      scene.hidden = null;
+      w.cut = Math.min(w.top - 1, 150);
+      sortPlan(w); planDims(w);
+      scene.hidden = old;
+      return w;
+    }
+    function sortPlan(w) {
+      var base = times(w.at, w.u), wide = w.x1 - w.x0, deep = w.z1 - w.z0, shown = [], list = scene.boxes([w.u, w.v, [0, 0, 1]]);
+      w.without = new Uint8Array(scene.count); w.withAll = new Uint8Array(scene.count); w.things = []; w.front = 0;
+      var middle = roomFrame().middle, groups = {}; // the box of every group: x0, x1, y0, y1, lowest point
+      list.forEach(function (b) {
+        b.lo[0] -= base; b.hi[0] -= base; b.lo[1] -= w.base; b.hi[1] -= w.base; b.lo[2] -= w.floor; b.hi[2] -= w.floor;
+        for (var g = b.i; g >= 0; g = scene.parent(g)) {
+          var t = groups[g] = groups[g] || [1e9, -1e9, 1e9, -1e9, 1e9];
+          t[0] = Math.min(t[0], b.lo[0]); t[1] = Math.max(t[1], b.hi[0]); t[2] = Math.min(t[2], b.lo[1]); t[3] = Math.max(t[3], b.hi[1]); t[4] = Math.min(t[4], b.lo[2]);
+        }
+      });
+      function stands(b) { // a high part of something that stands on the floor
+        for (var g = b.i; g >= 0; g = scene.parent(g)) { var t = groups[g]; if (t[1] - t[0] > 150 || t[3] - t[2] > 150) return false; if (t[4] < 30) return true; }
+        return false;
+      }
+      list.forEach(function (b) {
+        var x = b.hi[0] - b.lo[0], y = b.hi[1] - b.lo[1], h = b.hi[2] - b.lo[2], thin = Math.min(x, y);
+        var walls = Math.min(b.lo[0] - w.x0, w.x1 - b.hi[0], b.lo[1] - w.z0, w.z1 - b.hi[1]); // distance to the closest wall
+        if (middle[b.i]) return;
+        if (b.faceMe || (b.lo[2] > 78 && !stands(b)) || (b.lo[2] > 30 && b.hi[2] > w.top - 14 && walls > 6)) { w.without[b.i] = w.withAll[b.i] = 1; return; }
+        if ((b.lo[0] + b.hi[0]) / 2 < w.x0 || (b.lo[0] + b.hi[0]) / 2 > w.x1 || (b.lo[1] + b.hi[1]) / 2 < w.z0 || (b.lo[1] + b.hi[1]) / 2 > w.z1) return;
+        if (b.hi[2] < 2 && b.lo[2] > -0.5 && thin < 100) b.flat = true;
+        if (b.hi[2] < 2 || (x > wide * 0.95 && y > deep * 0.95) || walls < -4) return; // floor, building
+        w.things.push({ i: b.i, box: [b.lo[0], b.hi[0], b.lo[1], b.hi[1]] });
+        if (thin < 3.5 && walls < 1) { b.flat = true; return; } // on the wall
+        b.column = h > w.top * 0.95 && x <= COLUMN && y <= COLUMN;
+        if (!b.column) { if (h > w.top * 0.8 && thin < 14) return; w.without[b.i] = 1; }
+        shown.push(b);
+      });
+      w.objects = furnitureOf({ x0: w.x0, x1: w.x1, z0: 0 }, shown, list).filter(function (o) { return o.hi[1] - o.lo[1] >= 6; });
+      function area(o) { return (o.hi[0] - o.lo[0]) * (o.hi[1] - o.lo[1]); }
+      function shared(a, b) { return Math.max(0, Math.min(a.hi[0], b.hi[0]) - Math.max(a.lo[0], b.lo[0])) * Math.max(0, Math.min(a.hi[1], b.hi[1]) - Math.max(a.lo[1], b.lo[1])); }
+      // what is mostly under or over something larger gets no sizes
+      w.objects = w.objects.filter(function (a) { return !w.objects.some(function (b) { return area(b) > area(a) && shared(a, b) > area(a) * 0.3; }); });
+    }
+    function planDims(w) {
+      function p(x, y) { return flatPoint(w, x, y); }
+      var X = w.u, Y = w.v, centre = p((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2), rows = {}, seen = {};
+      w.dims = [autoDim(p(w.x0, w.z0), p(w.x1, w.z0), centre), autoDim(p(w.x0, w.z0), p(w.x0, w.z1), centre)];
+      w.dims.forEach(function (m) { m.always = true; });
+      var things = w.objects.map(function (o) { return { lo: [o.lo[0], o.lo[1]], hi: [o.hi[0], o.hi[1]] }; }), lo = [w.x0, w.z0], hi = [w.x1, w.z1];
+      roomFrame().parts.forEach(function (g) { things.push({ lo: [g.box[0], g.box[2]], hi: [g.box[1], g.box[3]], pillar: true }); });
+      function spot(k, along, across) { return k ? p(across, along) : p(along, across); } // k: 0 along the drawing, 1 up
+      // one size of a thing beside it, along k; at the edge with more free room
+      function beside(o, k) {
+        var j = 1 - k;
+        function free(dir) {
+          return things.reduce(function (d, t) {
+            if (t === o || t.lo[k] > o.hi[k] || t.hi[k] < o.lo[k]) return d;
+            var gap = dir > 0 ? t.lo[j] - o.hi[j] : o.lo[j] - t.hi[j];
+            return gap > -2 ? Math.min(d, Math.max(0, gap)) : d;
+          }, Math.max(0, dir > 0 ? hi[j] - o.hi[j] : o.lo[j] - lo[j]));
+        }
+        var room = [free(1), free(-1)], far = room[0] >= Math.min(30, room[1]), e = far ? o.hi[j] : o.lo[j];
+        var m = autoDim(spot(k, o.lo[k], e), spot(k, o.hi[k], e), p((o.lo[0] + o.hi[0]) / 2, (o.lo[1] + o.hi[1]) / 2));
+        if (o.pillar) m.pillars = true; else m.furniture = true;
+        w.dims.push(sided(m, j ? Y : X, o.hi[j] - o.lo[j], far, room));
+      }
+      things.forEach(function (o) {
+        // the wall it stands at; in a corner the one along its longer side
+        var best = null;
+        [0, 1].forEach(function (k) { [0, 1].forEach(function (end) {
+          var gap = end ? hi[1 - k] - o.hi[1 - k] : o.lo[1 - k] - lo[1 - k], cost = Math.max(0, gap) - Math.min(4, (o.hi[k] - o.lo[k]) / 24);
+          if (gap <= 12 && (!best || cost < best.cost)) best = { k: k, end: end, cost: cost };
+        }); });
+        if (best && !o.pillar) { var key = best.k + '' + best.end; (rows[key] = rows[key] || []).push(o); beside(o, 1 - best.k); return; }
+        // in the middle of the room: both sizes, for equal things once
+        var size = Math.round(o.hi[0] - o.lo[0]) + 'x' + Math.round(o.hi[1] - o.lo[1]);
+        if (seen[size]) return;
+        seen[size] = 1; beside(o, 0); beside(o, 1);
+      });
+      // widths along each wall with the free spaces between, outside the room
+      w.rows = {};
+      Object.keys(rows).forEach(function (key) {
+        var k = +key[0], end = +key[1], edge = end ? hi[1 - k] : lo[1 - k], x = lo[k];
+        function piece(a, b) {
+          if (b - a < 1) return;
+          var m = autoDim(spot(k, a, edge), spot(k, b, edge), centre);
+          m.row = 'side' + key; m.first = 9; m.furniture = m.always = true; w.dims.push(m);
+        }
+        rows[key].sort(function (a, b) { return a.lo[k] - b.lo[k]; }).forEach(function (o) {
+          if (o.lo[k] < x - 0.5) return;
+          piece(x, o.lo[k]); piece(o.lo[k], Math.min(hi[k], o.hi[k])); x = o.hi[k];
+        });
+        piece(x, hi[k]);
+        w.rows[key] = 1;
+      });
+    }
+    // Shows the drawing w (null: the room) behind a short fade.
+    function swap(w, then) {
+      moving = true; $('fade').style.opacity = 1;
+      setTimeout(function () { moving = false; if (w) useWall(w); else dropWall(); if (then) then(); wallStatus(); draw(); $('fade').style.opacity = 0; }, calm ? 0 : 230);
+    }
+    function togglePlan() {
+      if (moving || !picking) return;
+      if (elev && elev.plan) { swap(elev.from); return; }
+      var w = readPlan();
+      if (!w) { $('wallText').textContent = 'No closed room here for a top view'; pointTools(); return; }
+      w.from = elev; swap(w);
+    }
+    function wallStatus() {
+      $('wallText').textContent = !elev ? 'Tap a wall, or press Top view' : elev.plan ? 'Room ' + sizeText(elev.x1 - elev.x0) + ' \u00D7 ' + sizeText(elev.z1 - elev.z0) : 'Wall ' + sizeText(elev.x1 - elev.x0) + ' wide, ' + sizeText(elev.z1 - elev.z0) + ' high';
+      ['wallPrev', 'wallNext', 'wallFurniture', 'wallSizes'].forEach(function (id) { $(id).disabled = !elev; });
+      $('wallPillars').disabled = !elev || !(elev.middle || elev.own);
+      $('wallPillars').classList.toggle('lit', !$('wallPillars').disabled && wallLook.pillars);
+      $('wallFurniture').classList.toggle('lit', !!elev && elev.shown);
+      $('wallSizes').classList.toggle('lit', !!elev && elev.sizes);
+      $('wallTop').classList.toggle('lit', !!elev && !!elev.plan);
+      $('hBtn').disabled = !!elev;
+      document.body.classList.toggle('walls', picking); document.body.classList.toggle('flat', !!elev);
+      lightUp('wall', picking, picking ? 'Back to the room (E)' : 'Wall elevation (E)');
+      pointTools();
+    }
+    var wallLook = { shown: true, sizes: true, pillars: true }; // kept from wall to wall
+    function useWall(w) {
+      if (!w.dims) { if (!w.holes) readWall(w); sortFurniture(w); wallDims(w); }
+      if (elev) elev.dims.forEach(function (m) { m.el.style.display = 'none'; });
+      elev = w; w.sizes = wallLook.sizes; fitWall(w); showFurniture(wallLook.shown);
+      setFirst(null);
+      if (!w.plan) { view.yaw = Math.atan2(-w.n[0], -w.n[1]); view.pitch = 0; } // where the visitor looks afterwards
+      wallStatus();
+    }
+    function wide(w) { return w && w.x1 - w.x0 >= 18; }
+    function pickWall(x, y) {
+      var c = camera(), sx = (x - cv.clientWidth / 2) / (cv.clientHeight / 2) * c.th, sy = (cv.clientHeight / 2 - y) / (cv.clientHeight / 2) * c.th;
+      var d = [0, 1].map(function (k) { return c.fwd[k] + c.right[k] * sx + c.up[k] * sy; }), l = Math.hypot(d[0], d[1]);
+      var dir = [d[0] / l, d[1] / l, 0], w = l > 0.05 && wallTowards(dir);
+      if (w) readWall(w);
+      for (var i = 0; i < 4 && w && (w.single || !wide(w)); i++) { // a column: the wall behind it
+        w = wallTowards(dir, Math.hypot(w.at[0] - eye[0], w.at[1] - eye[1]) + 0.1);
+        if (w) readWall(w);
+      }
+      if (!wide(w)) { $('wallText').textContent = 'No flat wall here. Tap another one'; pointTools(); return; }
+      around = null;
+      var from = { yaw: view.yaw, pitch: view.pitch, th: c.th };
+      useWall(w); fly(from, w, false);
+    }
+    // Turns towards the wall, then moves back while the view narrows, which
+    // takes the perspective out little by little. back: the same in reverse.
+    function fly(from, w, back, after) {
+      function end() { flight = null; moving = false; if (after) after(); draw(); }
+      if (calm) { end(); return; }
+      var yaw = Math.atan2(-w.n[0], -w.n[1]), turn = Math.atan2(Math.sin(yaw - from.yaw), Math.cos(yaw - from.yaw));
+      var v = minus(eye, w.at), d0 = Math.max(4, times(v, w.n)), x0 = times(v, w.u), half = cv.clientHeight / 2 * w.scale;
+      var lead = back ? 0 : Math.min(0.4, 0.1 + (Math.abs(turn) + Math.abs(from.pitch)) * 0.2), t0 = 0;
+      function soft(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+      moving = true;
+      function step(now) {
+        t0 = t0 || now;
+        var t = Math.min(1, (now - t0) / 1000), s = back ? 1 - t : t;
+        if (t >= 1) { end(); return; }
+        var a = soft(lead ? s / lead : 1), b = soft((s - lead) / (1 - lead)), y = from.yaw + turn * a, p = from.pitch * (1 - a);
+        var ca = Math.cos(y), sa = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p), d = Math.exp(Math.log(d0) + (Math.log(FAR) - Math.log(d0)) * b);
+        var h = Math.exp(Math.log(d0 * from.th) + (Math.log(half) - Math.log(d0 * from.th)) * b), at = shift(shift(w.at, w.u, x0 + (w.cx - x0) * b), w.n, d);
+        at[2] = eye[2] + (w.cz - eye[2]) * b;
+        flight = { eye: at, fwd: [cp * sa, cp * ca, sp], right: [ca, -sa, 0], up: [-sp * sa, -sp * ca, cp], th: h / d, white: b, near: Math.max(1.5, d - (d0 + (w.cut - d0) * Math.min(1, b * 2))), far: d + 4000 };
+        draw(); requestAnimationFrame(step);
+      }
+      step(performance.now());
+    }
+    // The walls around the visitor, from left to right.
+    function wallsAround() {
+      var out = [];
+      for (var i = 0; i < 90; i++) {
+        var a = i * Math.PI / 45, w = wallTowards([Math.sin(a), Math.cos(a), 0]);
+        if (!w) continue;
+        var g = out.filter(function (o) { return times(o[0].n, w.n) > 0.999 && Math.abs(times(minus(w.at, o[0].at), w.n)) < 1; })[0];
+        if (g) g.push(w); else out.push([w]);
+      }
+      // each wall was met many times; a spot near its middle is the safest
+      return out.map(function (g) {
+        g.sort(function (a, b) { return times(a.at, a.u) - times(b.at, b.u); });
+        return g[g.length >> 1];
+      });
+    }
+    function nextWall(by) {
+      if (!elev || moving) return;
+      if (!around) around = wallsAround();
+      var ref = elev.plan && elev.from || elev;
+      function like(w) { return times(w.n, ref.n) > 0.999 && Math.abs(times(minus(w.at, ref.at), ref.n)) < 1; }
+      var k = 0, best = -2;
+      around.forEach(function (w, i) { var c = like(w) ? 2 : times(w.n, ref.n); if (c > best) { best = c; k = i; } });
+      for (var i = 1; i <= around.length; i++) {
+        var w = around[((k + by * i) % around.length + around.length) % around.length];
+        if (!w.holes) readWall(w);
+        if (!wide(w) || w.single || like(w)) continue;
+        swap(w);
+        return;
+      }
+    }
+    // Leaves the wall at once, without moving.
+    function dropWall() {
+      if (elev) elev.dims.forEach(function (m) { m.el.style.display = 'none'; });
+      elev = null; flight = null; scene.hidden = null; over = null; setFirst(null);
+    }
+    function setWalls(on) {
+      if (moving || on === picking) return;
+      firstTouch(); showSlider(false);
+      if (on) { keys = {}; around = null; if (measuring) setMeasuring(false); picking = true; wallStatus(); showTools('wallTools', true); draw(); return; }
+      var w = elev;
+      picking = false;
+      if (measuring && w) setMeasuring(false);
+      showTools('wallTools', false);
+      if (!w) { wallStatus(); draw(); return; }
+      if (w.plan) { swap(null); return; }
+      scene.hidden = null;
+      dropWall(); wallStatus();
+      fly({ yaw: view.yaw, pitch: 0, th: Math.tan(Math.min(view.fov, widest()) * Math.PI / 360) }, w, true);
+    }
+    $('wall').onclick = function () { setWalls(!picking); };
+    $('wallPrev').onclick = function () { nextWall(-1); };
+    $('wallTop').onclick = togglePlan;
+    $('wallNext').onclick = function () { nextWall(1); };
+    $('wallFurniture').onclick = function () { if (!elev || moving) return; wallLook.shown = !wallLook.shown; showFurniture(wallLook.shown); wallStatus(); };
+    $('wallPillars').onclick = function () {
+      if (!elev || moving) return;
+      wallLook.pillars = !wallLook.pillars; around = null;
+      if (elev.own && !wallLook.pillars) { // the partition itself was drawn: now the wall behind it
+        var w = wallTowards([-elev.n[0], -elev.n[1], 0]);
+        if (w) { readWall(w); if (wide(w)) { swap(w); return; } }
+      }
+      showFurniture(elev.shown); wallStatus();
+    };
+    $('wallSizes').onclick = function () { if (!elev) return; wallLook.sizes = elev.sizes = !elev.sizes; wallStatus(); draw(); };
+    window.addEventListener('resize', function () { if (elev && !flight) { fitWall(elev); draw(); } });
+
+    // Sizes on an elevation are measured in the plane of the wall: of two
+    // points, both get the depth of the one nearest to the viewer.
+    function level(a, b) {
+      var n = elev.n, d = Math.max(times(a, n), times(b, n));
+      return [shift(a, n, d - times(a, n)), shift(b, n, d - times(b, n))];
+    }
+    function straightenFlat(s, x, y, reach) {
+      var A = first.p, w = minus(s.p, A), best = null;
+      [[elev.u, elev.v], [elev.v, elev.u]].forEach(function (d) { // along the first, equal in the second
+        var B, off = times(w, d[1]);
+        if (s.kind === 'edge') {
+          var k = times(s.dir, d[1]);
+          if (Math.abs(k) < 0.001) return;
+          B = shift(s.p, s.dir, -off / k);
+        } else B = shift(s.p, d[1], -off);
+        if (Math.abs(times(minus(B, A), d[0])) < 0.5) return;
+        var q = project(lastCam, B), px = q ? Math.hypot(q[0] - x, q[1] - y) : Infinity;
+        if (px <= reach && (!best || px < best.px) && inView(B)) best = { px: px, p: B };
+      });
+      return best ? { kind: s.kind, p: best.p, n: s.n, dir: s.dir, straight: true } : s;
+    }
+
     function togglePanel(show) { $('panel').classList.toggle('hidden', !show); }
 
     // ---------- moving between points ----------
@@ -1761,6 +2819,7 @@ var TOUR = __TOUR_DATA__;
     // Points that see each other are joined by a short walk; others by a fade.
     function go(i, yaw, walk) {
       if (moving) return;
+      if (elev) { picking = false; if (measuring) setMeasuring(false); dropWall(); showTools('wallTools', false); wallStatus(); }
       if (current < 0) { arrive(i, yaw); return; }
       moving = true;
       if (!walk) {
@@ -1786,7 +2845,7 @@ var TOUR = __TOUR_DATA__;
       if (!d.fullscreenElement && !d.webkitFullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
       else (d.exitFullscreen || d.webkitExitFullscreen || function () {}).call(d);
     };
-    togglePanel(false);
+    togglePanel(false); wallStatus();
     setTimeout(function () { $('hint').style.opacity = 0; }, 7000);
     if (pts.length) go(0, pts[0].az, false);
   }
