@@ -1,6 +1,6 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 78237,
-  "notes": "Contractor tour: measure between any two points, with snapping to corners, midpoints and edges, a magnifier for fingers, and rounding from 1/16 to 1 inch."
+  "size": 80707,
+  "notes": "Contractor tour: smaller bottom bar, measuring tools in their own bubble, an upright height scale, sizes drawn beside the line with centred text, and level and upright sizes added to slanted ones."
 }
