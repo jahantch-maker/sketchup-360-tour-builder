@@ -556,17 +556,19 @@ var TOUR = __TOUR_DATA__;
     // The point to measure from near a spot on the screen: a corner, else a
     // midpoint, else the closest spot on an edge, else the surface itself.
     // x, y and reach are in pixels of a screen that is W by H.
-    self.snap = function (cam, W, H, x, y, reach) {
+    // whole: looks for a line to measure at once. Then lines are caught from
+    // further away, corners only from close by, and midpoints not at all.
+    self.snap = function (cam, W, H, x, y, reach, whole) {
       var e = cam.eye, unit = H / 2 / cam.th; // pixels per inch at one inch away
       var dx = (x - W / 2) / unit, dy = (H / 2 - y) / unit, d = [0, 1, 2].map(function (k) { return cam.fwd[k] + cam.right[k] * dx + cam.up[k] * dy; });
       var l = Math.hypot(d[0], d[1], d[2]), found = [];
       d = [d[0] / l, d[1] / l, d[2] / l];
       var hit = self.ray(e, d), wide = reach / unit, far = hit ? hit.t * 1.6 + 60 : 1e9;
-      function offer(kind, p, limit, bonus, dir) {
+      function offer(kind, p, limit, bonus, dir, pl) {
         var v = sub(p, e), z = dot(v, cam.fwd);
         if (z < 2) return;
         var px = Math.hypot(dot(v, cam.right) / z * unit + W / 2 - x, H / 2 - dot(v, cam.up) / z * unit - y);
-        if (px <= limit) found.push({ kind: kind, p: p, score: px - bonus, dir: dir });
+        if (px <= limit) found.push({ kind: kind, p: p, score: px - bonus, dir: dir, pl: pl });
       }
       allPlaces().forEach(function (pl) {
         function close(c, r) {
@@ -587,6 +589,12 @@ var TOUR = __TOUR_DATA__;
             var q = [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s], v = sub(q, e), t = dot(v, d);
             if (t < 1 || Math.sqrt(Math.max(0, dot(v, v) - t * t)) > t * wide * 1.5) continue;
             var root = Math.sqrt(len), dir = [u[0] / root, u[1] / root, u[2] / root];
+            if (whole) {
+              var small = Math.min(reach * 0.55, root / t * unit * 0.25);
+              offer('corner', a, small, reach, dir); offer('corner', b, small, reach, dir);
+              offer('edge', q, reach * 0.7, 0, dir, pl);
+              continue;
+            }
             offer('corner', a, reach, reach * 0.5, dir); offer('corner', b, reach, reach * 0.5, dir);
             offer('midpoint', [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], reach * 0.8, reach * 0.35, dir);
             offer('edge', q, reach * 0.55, 0, dir);
@@ -599,9 +607,63 @@ var TOUR = __TOUR_DATA__;
         var f = found[i];
         if (tried.some(function (p) { return Math.abs(p[0] - f.p[0]) + Math.abs(p[1] - f.p[1]) + Math.abs(p[2] - f.p[2]) < 0.001; })) continue;
         tried.push(f.p);
-        if (self.sees(e, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, n: hit && hit.n };
+        if (self.sees(e, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, pl: f.pl, n: hit && hit.n };
       }
       return hit && { kind: 'surface', p: hit.p, n: hit.n };
+    };
+
+    // The whole straight line through a spot on an edge, { a, b }. SketchUp
+    // splits a line where others meet it, so pieces of one object that follow
+    // each other are joined. null for a piece of a curve.
+    self.line = function (s) {
+      var pl = s.pl, near = 0.02, joined = [], q = sub(s.p, [pl.a[12], pl.a[13], pl.a[14]]);
+      var lq = pl.inv.map(function (v) { return dot(v, q); }), lu = pl.inv.map(function (v) { return dot(v, s.dir); }), size = Math.hypot(lu[0], lu[1], lu[2]);
+      lu = lu.map(function (v) { return v / size; });
+      function off(P, o, p, u) { // how far along the line, and how far beside it
+        var w = [P[o] - p[0], P[o + 1] - p[1], P[o + 2] - p[2]], t = dot(w, u);
+        return [t, Math.sqrt(Math.max(0, dot(w, w) - t * t))];
+      }
+      edgePacks(pl.n).forEach(function (k) {
+        if (off(k.c, 0, lq, lu)[1] > k.r + near * size) return;
+        for (var i = k.from * 2; i < k.to * 2; i += 2) {
+          var a = off(k.pos, k.idx[i] * 3, lq, lu), b = off(k.pos, k.idx[i + 1] * 3, lq, lu);
+          if (a[1] < near * size && b[1] < near * size) joined.push([Math.min(a[0], b[0]) / size, Math.max(a[0], b[0]) / size]);
+        }
+      });
+      joined.sort(function (a, b) { return a[0] - b[0]; });
+      var from = 0, to = 0, open = null;
+      joined.forEach(function (j) {
+        if (open && j[0] <= open[1] + near) open[1] = Math.max(open[1], j[1]);
+        else open = [j[0], j[1]];
+        if (open[0] <= near && open[1] >= -near) { from = open[0]; to = open[1]; }
+      });
+      if (to - from < 0.1) return null;
+      var ends = [from, to].map(function (t) { return [0, 1, 2].map(function (c) { return s.p[c] + s.dir[c] * t; }); }), curve = false;
+      // a curve goes on at an end with an equally long piece that turns a little
+      ends.forEach(function (p, side) {
+        var w = sub(p, [pl.a[12], pl.a[13], pl.a[14]]), l = pl.inv.map(function (v) { return dot(v, w); }), out = side ? 1 : -1;
+        edgePacks(pl.n).forEach(function (k) {
+          for (var c = 0; c < 3; c++) if (l[c] < k.lo[c] - near * size || l[c] > k.hi[c] + near * size) return;
+          for (var i = k.from * 2; i < k.to * 2; i++) {
+            var o = k.idx[i] * 3;
+            if (Math.abs(k.pos[o] - l[0]) + Math.abs(k.pos[o + 1] - l[1]) + Math.abs(k.pos[o + 2] - l[2]) > near * size) continue;
+            var v = sub(at(pl.a, k.pos, k.idx[i ^ 1] * 3), p), len = Math.hypot(v[0], v[1], v[2]), turn = dot(v, s.dir) * out / (len || 1);
+            if (turn < 0.9998 && turn > 0.82 && Math.abs(len / (to - from) - 1) < 0.1) curve = true;
+          }
+        });
+      });
+      return curve ? null : { a: ends[0], b: ends[1] };
+    };
+    // From a spot on a surface straight across to the surface that faces it.
+    self.across = function (e, s) {
+      var n = dot(s.n, sub(e, s.p)) < 0 ? [-s.n[0], -s.n[1], -s.n[2]] : s.n, o = s.p, gone = 0;
+      for (var i = 0; i < 30; i++) { // slanted things in between, such as plants, are passed
+        var hit = self.ray(o, n, 1200 - gone);
+        if (!hit) return null;
+        gone += hit.t; o = hit.p;
+        if (Math.abs(dot(hit.n, n)) > 0.996) return { a: s.p, b: [0, 1, 2].map(function (c) { return s.p[c] + n[c] * gone; }) };
+      }
+      return null;
     };
 
     // Brightness of the picture without its black edges, from a small copy.
@@ -1187,13 +1249,15 @@ var TOUR = __TOUR_DATA__;
     });
 
     // ---------- measuring ----------
-    // Quick tap or click: takes the point at once. Finger held still: a
-    // magnifier opens and the point follows the finger until it is lifted.
+    // Quick tap or click: takes a point at once, two points make a size.
+    // Finger held still: a magnifier opens and follows the finger until it is
+    // lifted. On a line that measures the whole line, on a surface the clear
+    // distance to the surface facing it, on a corner it takes the point.
     // Swiping still looks around.
     var measuring = false, dims = [], first = null, over = null; // over: the point under the finger or mouse
     var pressed = null, held = false, round = 0.125, lastCam = null;
-    var COLOURS = { corner: '#12a150', midpoint: '#06b6d4', edge: '#e53935', surface: '#2563eb' };
-    var NAMES = { corner: 'Corner', midpoint: 'Midpoint', edge: 'On edge', surface: 'On surface' };
+    var COLOURS = { corner: '#12a150', midpoint: '#06b6d4', edge: '#e53935', surface: '#2563eb', line: '#ff6a00', gap: '#a21caf' };
+    var NAMES = { corner: 'Corner', midpoint: 'Midpoint', edge: 'On edge', surface: 'On surface', line: 'Line', gap: 'Clear distance' };
     try { var saved = +localStorage.getItem('su360-round'); if ([0.0625, 0.125, 0.25, 0.5, 1].indexOf(saved) >= 0) round = saved; } catch (e) { /* not available for some local files */ }
     function showRound() { $('round').value = String(round); $('roundNow').textContent = $('round').selectedOptions[0].textContent; }
     showRound();
@@ -1253,7 +1317,7 @@ var TOUR = __TOUR_DATA__;
     function status() {
       var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
       $('barText').textContent = first ? (touch ? 'Tap 2nd point \u00B7 hold to magnify' : 'Click the second point')
-        : (touch ? 'Tap 1st point \u00B7 hold to magnify' : 'Click the first point');
+        : (touch ? 'Tap 2 points \u00B7 or hold on a line' : 'Click 2 points \u00B7 or hold on a line');
       $('undo').disabled = !first && !dims.length;
       $('clear').disabled = !first && !dims.length;
       pointTools(); // the bubble may have become wider
@@ -1309,16 +1373,31 @@ var TOUR = __TOUR_DATA__;
       var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, reach);
       return s && straighten(s, x, y, reach * 0.6);
     }
+    // What a held finger or mouse button is on: a line or a clear distance
+    // (with its two ends, a and b), or else a point.
+    function findWhole(x, y, touch) {
+      lastCam = camera();
+      var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, touch ? 26 : 14, true), m = null;
+      if (s && s.kind === 'edge') m = scene.line(s); else if (s && s.kind === 'surface') m = scene.across(eye, s);
+      return m ? { kind: s.kind === 'edge' ? 'line' : 'gap', p: s.p, n: s.n, a: m.a, b: m.b } : s;
+    }
+    function same(p, q) { return Math.hypot.apply(null, minus(p, q)) < 0.02; }
+    function add(a, b, gap) {
+      if (dims.some(function (d) { return (same(d.a, a) && same(d.b, b)) || (same(d.a, b) && same(d.b, a)); })) return; // already there
+      var m = newDims(a, b);
+      m.gap = gap;
+      [m].concat(m.kin).forEach(function (m) {
+        m.el.classList.add('done');
+        m.el.onclick = function () { var on = m.el.classList.contains('on'); dims.forEach(function (d) { d.el.classList.remove('on'); }); m.el.classList.toggle('on', !on); };
+        dims.push(m);
+      });
+    }
     function take(s) {
       over = null;
-      if (s && !first) setFirst(s);
+      if (s && s.a) add(s.a, s.b, s.kind === 'gap');
+      else if (s && !first) setFirst(s);
       else if (s && Math.hypot.apply(null, minus(s.p, first.p)) > 0.03) {
-        var m = newDims(first.p, s.p);
-        [m].concat(m.kin).forEach(function (m) {
-          m.el.classList.add('done');
-          m.el.onclick = function () { var on = m.el.classList.contains('on'); dims.forEach(function (d) { d.el.classList.remove('on'); }); m.el.classList.toggle('on', !on); };
-          dims.push(m);
-        });
+        add(first.p, s.p);
         setFirst(null);
       }
       status(); draw();
@@ -1329,7 +1408,7 @@ var TOUR = __TOUR_DATA__;
       aim = [e.clientX, e.clientY, e.pointerType !== 'mouse'];
       if (aiming) return;
       aiming = true;
-      requestAnimationFrame(function () { aiming = false; if (aim && measuring) { over = find(aim[0], aim[1], aim[2]); draw(); } aim = null; });
+      requestAnimationFrame(function () { aiming = false; if (aim && measuring) { over = (held && !first ? findWhole : find)(aim[0], aim[1], aim[2]); draw(); } aim = null; });
     }
     function hover(e) { if (measuring && e.pointerType === 'mouse' && !moving) look(e); }
     function press(e) {
@@ -1337,7 +1416,7 @@ var TOUR = __TOUR_DATA__;
       dims.forEach(function (m) { m.el.classList.remove('on'); });
       var at = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
       pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-      if (pressed.touch) pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, 260);
+      pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, pressed.touch ? 260 : 350);
     }
     function dropPress() {
       if (pressed) clearTimeout(pressed.timer);
@@ -1455,9 +1534,17 @@ var TOUR = __TOUR_DATA__;
         g.lineWidth = 1.6;
         g.beginPath(); g.arc(q[0] + nx * BESIDE, q[1] + ny * BESIDE, 3.5, 0, 7); g.fill();
       });
-      // the text belongs to the middle of the line and turns with it
-      if (t0 > 0.5 || t1 < 0.5) { m.el.style.display = 'none'; return; }
-      var mid = spot(0.5), font = Math.max(12, Math.min(15, 16 - (a[2] + b[2]) / 200)).toFixed(1);
+      // The text belongs to the middle of the line and turns with it. A clear
+      // distance can run past the visitor; if its middle is out of view, the
+      // text stands level beside the end that can be seen.
+      var mid = t0 > 0.5 || t1 < 0.5 ? null : spot(0.5), tag = false;
+      function out(p) { return !p || p[0] < 10 || p[1] < 10 || p[0] > W - 10 || p[1] > H - 10; }
+      if (m.gap && out(mid)) {
+        var end = t0 === 0 && m.parts[0] && !out(spot(0)) ? 0 : t1 === 1 && m.parts[STEPS] && !out(spot(1)) ? 1 : -1;
+        if (end >= 0) { mid = spot(end); tag = true; }
+      }
+      if (!mid) { m.el.style.display = 'none'; return; }
+      var font = Math.max(12, Math.min(15, 16 - (a[2] + b[2]) / 200)).toFixed(1);
       m.el.style.display = '';
       if (m.font !== font) { m.el.style.fontSize = font + 'px'; m.font = font; m.w = 0; }
       if (!m.w) {
@@ -1471,6 +1558,9 @@ var TOUR = __TOUR_DATA__;
       while (turn > most) turn -= 180;
       while (turn <= most - 180) turn += 180;
       m.turn = turn;
+      if (tag) { // above the dot, or below it where the line goes up
+        turn = 0; nx = 0; ny = ((end ? -vy : vy) < -0.3) ? 1 : -1;
+      }
       var ca = Math.cos(turn * Math.PI / 180), sa = Math.sin(turn * Math.PI / 180), off = m.h / 2 + 4, cx = mid[0] + nx * off, cy = mid[1] + ny * off;
       m.el.style.transform = 'translate(' + (cx - m.w / 2).toFixed(1) + 'px,' + (cy - m.h / 2).toFixed(1) + 'px) rotate(' + turn.toFixed(2) + 'deg)';
       var bx = cx + ca * (m.w / 2 + 23), by = cy + sa * (m.w / 2 + 23); // the delete button, moved to the other end near the border
@@ -1486,12 +1576,15 @@ var TOUR = __TOUR_DATA__;
       g.setTransform(k, 0, 0, k, 0, 0);
       g.clearRect(0, 0, W, H);
       g.lineWidth = 1.6; g.lineCap = 'butt';
-      if (!measuring || !first || !over) dropLive();
-      else if (!live || live.b !== over.p) {
+      var from = over && (over.a || (first && first.p)), to = over && (over.b || over.p);
+      if (!measuring || !from) dropLive();
+      else if (!live || !same(live.a, from) || !same(live.b, to)) {
         dropLive();
-        live = newDims(first.p, over.p);
+        live = newDims(from, to);
+        live.gap = over.kind === 'gap';
         [live].concat(live.kin).forEach(function (m) { m.live = true; });
       }
+      if (measuring && over && over.kind === 'line') glow(g, c, over, function (p) { return p; }, 5);
       dims.forEach(function (m) { drawOne(g, c, m, W, H); });
       if (live) [live].concat(live.kin).forEach(function (m) { drawOne(g, c, m, W, H); });
       if ((dims.length || live) && (!light || light.key !== viewKey(c))) probe();
@@ -1501,22 +1594,36 @@ var TOUR = __TOUR_DATA__;
       }
       magnify(c);
     }
+    // The found line in its own colour. move: from the screen to the canvas g.
+    function glow(g, c, m, move, wide) {
+      var a = toCam(c, m.a), b = toCam(c, m.b), NEAR = 2;
+      if (a[2] < NEAR && b[2] < NEAR) return;
+      function cutAt(p, q) { var t = (NEAR - p[2]) / (q[2] - p[2]); return [0, 1, 2].map(function (k) { return p[k] + (q[k] - p[k]) * t; }); }
+      if (a[2] < NEAR) a = cutAt(a, b); else if (b[2] < NEAR) b = cutAt(b, a);
+      var p = move(flat(c, a)), q = move(flat(c, b));
+      g.save(); g.lineCap = 'round';
+      [[wide + 3, '#fff'], [wide, COLOURS.line]].forEach(function (k) {
+        g.lineWidth = k[0]; g.strokeStyle = k[1];
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+      });
+      g.restore();
+    }
     function marker(g, q, kind) {
-      if (!q) return;
+      if (!q || kind === 'line') return;
       g.fillStyle = COLOURS[kind]; g.strokeStyle = '#fff'; g.lineWidth = 2;
       g.beginPath();
-      if (kind === 'edge') g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === 'surface') { g.moveTo(q[0], q[1] - 7); g.lineTo(q[0] + 7, q[1]); g.lineTo(q[0], q[1] + 7); g.lineTo(q[0] - 7, q[1]); g.closePath(); } else g.arc(q[0], q[1], 6, 0, 7);
+      if (kind === 'edge') g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === 'surface' || kind === 'gap') { g.moveTo(q[0], q[1] - 7); g.lineTo(q[0] + 7, q[1]); g.lineTo(q[0], q[1] + 7); g.lineTo(q[0] - 7, q[1]); g.closePath(); } else g.arc(q[0], q[1], 6, 0, 7);
       g.fill(); g.stroke();
       g.lineWidth = 1.6;
     }
     // Round magnifier above the finger, and the name of the point.
     function magnify(c) {
-      var L = $('loupe'), N = $('snapName'), q = over && measuring ? project(c, over.p) : null, W = cv.clientWidth, H = cv.clientHeight;
-      L.style.display = held && q ? 'block' : 'none';
+      var L = $('loupe'), N = $('snapName'), q = over && measuring ? project(c, over.p) : null, W = cv.clientWidth, H = cv.clientHeight, zoomed = held && pressed && pressed.touch;
+      L.style.display = zoomed && q ? 'block' : 'none';
       N.style.display = q ? 'block' : 'none';
       if (!q) return;
-      N.textContent = NAMES[over.kind] + (over.straight ? ', straight' : '');
-      if (!held) {
+      N.textContent = NAMES[over.kind] + (over.straight ? ', straight' : '') + (over.a ? ' ' + sizeText(Math.hypot.apply(null, minus(over.b, over.a))) : '');
+      if (!zoomed) {
         N.style.left = Math.max(60, Math.min(W - 60, q[0])) + 'px'; N.style.top = Math.min(H - 30, q[1] + 14) + 'px';
         return;
       }
@@ -1531,6 +1638,7 @@ var TOUR = __TOUR_DATA__;
       // only the part inside the picture can be copied
       var x0 = Math.max(0, q[0] - half), y0 = Math.max(0, q[1] - half), x1 = Math.min(W, q[0] + half), y1 = Math.min(H, q[1] + half);
       if (x1 > x0 && y1 > y0) g.drawImage(cv, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, (x0 - q[0] + half) * Z, (y0 - q[1] + half) * Z, (x1 - x0) * Z, (y1 - y0) * Z);
+      if (over.kind === 'line') glow(g, c, over, function (p) { return [(p[0] - q[0]) * Z + 66, (p[1] - q[1]) * Z + 66]; }, 6);
       g.restore();
       g.lineWidth = 3; g.strokeStyle = '#fff'; cross2(g); g.lineWidth = 1.4; g.strokeStyle = COLOURS[over.kind]; cross2(g);
       marker(g, [66, 66], over.kind);
