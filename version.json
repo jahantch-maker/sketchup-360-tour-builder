@@ -1,6 +1,6 @@
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 102606,
-  "notes": "Contractor tour: tap a wall to see its front elevation, or see the room from above, both flat and without perspective, with sizes of walls, openings and furniture. Pillars and partitions can be hidden. An eraser removes single sizes, and sizes no longer cover each other."
+  "size": 115384,
+  "notes": "Contractor tour: wall elevations and the top view are now true sections like in SketchUp, with cut parts in solid black. New Cut button: drag the red line on a small room plan to cut anywhere. Dimensions stay parallel to their line from every angle."
 }
