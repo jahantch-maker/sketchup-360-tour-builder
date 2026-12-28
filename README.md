@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.6.0)
+# 360 Tour Builder for SketchUp (version 0.6.1)
 
 Works in SketchUp 2019 and 2024 (Windows).
 

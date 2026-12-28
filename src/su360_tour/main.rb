@@ -27,7 +27,9 @@ module SU360Tour
 
     # ---------- dialog ----------
 
-    def show_panel
+    # notice: text for the status line once the panel has loaded.
+    def show_panel(notice = nil)
+      @notice = notice
       if @dialog && @dialog.visible?
         @dialog.bring_to_front
         send_list
@@ -64,6 +66,8 @@ module SU360Tour
       d.add_action_callback('ready') do |_c|
         send_list
         js_call('setVersion', { version: PLUGIN_VERSION })
+        js_call('updateStatus', { text: @notice }) if @notice
+        @notice = nil
         unless @update_checked
           @update_checked = true
           Updater.check(true) { |t| js_call('updateStatus', { text: t }) }
@@ -97,7 +101,7 @@ module SU360Tour
       end
       d.add_action_callback('fixScenes') { |_c, names| fix_scenes(Array(names)); send_list }
       d.add_action_callback('create360') { |_c, names| start_capture(Array(names)) }
-      d.add_action_callback('stitched') { |_c, _name| UI.start_timer(0.05, false) { capture_next } }
+      d.add_action_callback('stitched') { |_c, _name| SU360Tour.later(0.05) { capture_next } }
       d.add_action_callback('cancelCapture') { |_c| @queue = []; js_call('captureDone', {}) }
       d.add_action_callback('choosePhotoFolder') { |_c| guard { choose_photo_folder } }
       d.add_action_callback('photoChunk') do |_c, file, idx, total, data|
@@ -241,7 +245,7 @@ module SU360Tour
         end
       rescue StandardError => e
         js_call('captureError', { name: name, message: e.message })
-        UI.start_timer(0.05, false) { capture_next }
+        SU360Tour.later(0.05) { capture_next }
         return
       end
       payload = {
@@ -277,7 +281,7 @@ module SU360Tour
       @pass_total = names.size
       @pass_root = File.join(default_dir, 'ai_guides')
       FileUtils.mkdir_p(@pass_root)
-      UI.start_timer(0.05, false) { pass_next }
+      SU360Tour.later(0.05) { pass_next }
     end
 
     def pass_next
@@ -301,7 +305,7 @@ module SU360Tour
           js_call('updateStatus', { text: "Problem with #{name}: #{e.message}" })
         end
       end
-      UI.start_timer(0.05, false) { pass_next }
+      SU360Tour.later(0.05) { pass_next }
     end
 
     # ---------- saving ----------
@@ -533,7 +537,7 @@ module SU360Tour
       job = { file: file, names: names, model: model, images: [] }
       @contractor = job
       js_call('contractorStarted', {})
-      UI.start_timer(0.1, false) do
+      SU360Tour.later(0.1) do
         guard do
           job[:export] = Model3D::Exporter.new(model)
           contractor_geometry(job)
@@ -565,7 +569,7 @@ module SU360Tour
         contractor_texture(job)
       else
         js_call('updateStatus', { text: "Reading the 3D model... #{job[:export].percent}%" })
-        UI.start_timer(0.02, false) { guard { contractor_geometry(job) } }
+        SU360Tour.later(0.02) { guard { contractor_geometry(job) } }
       end
     end
 
@@ -603,7 +607,7 @@ module SU360Tour
       return unless whole && job && job[:waiting] == name.to_i
       job[:waiting] = nil
       job[:images][name.to_i] = whole == 'none' ? nil : whole
-      UI.start_timer(0.01, false) { guard { contractor_texture(job) } }
+      SU360Tour.later(0.01) { guard { contractor_texture(job) } }
     end
 
     def contractor_finish(job)

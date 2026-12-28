@@ -12,6 +12,19 @@ module SU360Tour
   MIN_WALL_DISTANCE  = 0.5.m   # closer than this to a wall gives a warning
   FLOOR_SEARCH_DEPTH = 2.6.m   # how far below the camera to look for the floor
 
+  # Runs a block once, a little later. Before SketchUp 2023.1 a timer keeps
+  # firing while a message box opened by its block is on screen, so every later
+  # firing is ignored here. Use this instead of UI.start_timer.
+  def self.later(seconds)
+    fired = false
+    UI.start_timer(seconds, false) do
+      unless fired
+        fired = true
+        yield
+      end
+    end
+  end
+
   module Settings
     def self.eye_height
       v = Sketchup.read_default('SU360Tour', 'eye_height_in', 1.6.m.to_f)

@@ -1,6 +1,6 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 68040,
-  "notes": "Contractor tour: joystick to move inside the room (stops 1'6\" from walls), and a warning for scenes above the building."
+  "size": 68507,
+  "notes": "Fixes windows opening and closing again and again after an update. New versions now show up within about a minute."
 }
