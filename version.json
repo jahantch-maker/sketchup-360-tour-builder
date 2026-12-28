@@ -1,6 +1,6 @@
 {
-  "version": "0.7.1",
+  "version": "0.7.2",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 80707,
-  "notes": "Contractor tour: smaller bottom bar, measuring tools in their own bubble, an upright height scale, sizes drawn beside the line with centred text, and level and upright sizes added to slanted ones."
+  "size": 82664,
+  "notes": "Contractor tour: one-touch sizes. Hold a finger on a line to measure the whole line, or on a wall, floor or ceiling for the clear distance."
 }
