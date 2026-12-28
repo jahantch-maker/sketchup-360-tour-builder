@@ -66,13 +66,15 @@
   #wallTools .title { align-items: center; margin-bottom: 5px; }
   #wallTools .title .key { flex: none; width: 48px; height: 34px; }
   #wallTools .title .barText { flex: 1; padding: 0 4px; }
-  #cutRow { padding: 5px 8px 7px; margin-bottom: 5px; border-radius: 10px; background: rgba(0, 0, 0, .22); font-size: 12px; }
-  #cutRow > div { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
-  #cutText { font-weight: 600; }
+  #cutRow { display: flex; gap: 10px; padding: 6px 9px 6px 6px; margin-bottom: 5px; border-radius: 10px; background: rgba(0, 0, 0, .22); font-size: 12px; }
+  #cutRow > div { flex: 1; min-width: 118px; display: flex; flex-direction: column; justify-content: space-between; }
+  #cutRow > div > div { display: flex; align-items: center; justify-content: space-between; }
+  #cutMap { width: 132px; height: 104px; border-radius: 7px; touch-action: none; cursor: move; }
+  #cutText { font-weight: 600; white-space: nowrap; }
   #cutLow, #cutHigh { font-size: 11px; opacity: .85; }
-  #cutAuto { border: 0; border-radius: 9px; padding: 0 13px; height: 30px; color: #fff; background: rgba(255, 255, 255, .2); font: 600 12px "Segoe UI", Roboto, Arial, sans-serif; cursor: pointer; }
+  #cutAuto { border: 0; border-radius: 9px; padding: 0 13px; height: 27px; color: #fff; background: rgba(255, 255, 255, .2); font: 600 12px "Segoe UI", Roboto, Arial, sans-serif; cursor: pointer; }
   #cutAuto.lit { background: #fff; color: #8c1a1e; }
-  #cutAt { flex: 1; min-width: 0; height: 36px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+  #cutAt { width: 100%; min-width: 0; height: 30px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
   #cutAt::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .6); }
   #cutAt::-moz-range-track { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .6); }
   #cutAt::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11.5px; border-radius: 50%; background: #111; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); }
@@ -181,8 +183,13 @@
     <button id="wallNext" class="key" title="Wall to the right" aria-label="Wall to the right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5l7 7-7 7"/></svg></button>
   </div>
   <div id="cutRow" style="display:none">
-    <div><span id="cutText"></span><button id="cutAuto" title="Back to the automatic place">Auto</button></div>
-    <div><span id="cutLow"></span><input id="cutAt" type="range" step="1" aria-label="Place of the section"><span id="cutHigh"></span></div>
+    <canvas id="cutMap" title="Drag the red line"></canvas>
+    <div>
+      <div><span>Cut</span><button id="cutAuto" title="Back to the automatic place">Auto</button></div>
+      <div id="cutText"></div>
+      <input id="cutAt" type="range" step="1" aria-label="Place of the section">
+      <div><span id="cutLow"></span><span id="cutHigh"></span></div>
+    </div>
   </div>
   <div class="row">
     <button id="wallFurniture" class="key" title="Show or hide furniture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3 M3 12a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v6H3Z M6 18v2 M18 18v2"/></svg><small>Furniture</small></button>
@@ -802,6 +809,34 @@ var TOUR = __TOUR_DATA__;
         var last = s[0];
         on[k].sort(function (p, q) { return far(p) - far(q); }).concat(s[1]).forEach(function (p) { addSeg(last, p); last = p; });
       });
+      closeGaps();
+      // Walls drawn as loose surfaces can be open at a corner or a door side.
+      // Loose ends of large things that face each other are joined, over the
+      // corner where their lines meet.
+      function closeGaps() {
+        var ends = {}, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        segs.forEach(function (s, k) { [0, 1].forEach(function (j) { ends[s[j]] = ends[s[j]] === undefined ? [k, j] : null; }); });
+        pts.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+        var open = Object.keys(ends).filter(function (n) { return ends[n]; }).map(Number), most = Math.max(x1 - x0, y1 - y0) > 60 ? 14 : 0.3, pairs = [];
+        if (open.length > 200) return;
+        open.forEach(function (a, i) { open.slice(i + 1).forEach(function (b) {
+          var d = Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
+          if (d <= most && ends[a][0] !== ends[b][0]) pairs.push([d, a, b]);
+        }); });
+        var done = {};
+        pairs.sort(function (p, q) { return p[0] - q[0]; }).forEach(function (q) {
+          var a = q[1], b = q[2];
+          if (done[a] && done[b]) return; // where walls meet, several ends can belong together
+          done[a] = done[b] = true;
+          function dir(n) { var s = segs[ends[n][0]], o = pts[s[1 - ends[n][1]]], l = Math.hypot(pts[n][0] - o[0], pts[n][1] - o[1]); return [(pts[n][0] - o[0]) / l, (pts[n][1] - o[1]) / l]; }
+          var u = dir(a), v = dir(b), x = pts[b][0] - pts[a][0], y = pts[b][1] - pts[a][1], det = u[0] * v[1] - u[1] * v[0];
+          var s = det && (x * v[1] - y * v[0]) / det, t = det && (x * u[1] - y * u[0]) / det;
+          if (Math.abs(det) > 0.2 && s > 0.02 && t > 0.02 && s < most && t < most) {
+            var c = node([pts[a][0] + u[0] * s, pts[a][1] + u[1] * s]);
+            addSeg(a, c); addSeg(c, b);
+          } else addSeg(a, b);
+        });
+      }
       // walk around every cell: half line 2k goes along line k, 2k+1 back
       var star = pts.map(function () { return []; }), next = [], loopOf = [], loops = [];
       function from(h) { return segs[h >> 1][h & 1]; }
@@ -1690,14 +1725,16 @@ var TOUR = __TOUR_DATA__;
     // A slanted size with the level and the upright size that belong to it.
     // They meet under the higher point or, if that spot is hidden, above the lower one.
     function inView(p) { return scene.visible(camera(), p); }
-    function newDims(a, b) {
+    // faces: directions that the surfaces at the two points face, if known
+    function newDims(a, b, faces) {
       var v = elev ? elev.v : [0, 0, 1], d = minus(a, b), up = times(d, v), flat = Math.sqrt(Math.max(0, times(d, d) - up * up));
-      if (flat < 1 || Math.abs(up) < 1) return newDim(a, b);
+      if (flat < 1 || Math.abs(up) < 1) { var one = newDim(a, b); one.faces = faces; return one; }
       var hi = up > 0 ? a : b, lo = hi === a ? b : a, c = shift(hi, v, -Math.abs(up)), other = shift(lo, v, Math.abs(up));
       if (!inView(c) && inView(other)) c = other;
       var m = newDim(a, b, c);
       m.kin = [newDim(a, c, b), newDim(c, b, a)];
-      m.kin.forEach(function (k) { k.main = m; });
+      m.kin.forEach(function (k) { k.main = m; k.faces = faces; });
+      m.faces = faces;
       return m;
     }
     function write(m) {
@@ -1835,12 +1872,13 @@ var TOUR = __TOUR_DATA__;
       return m ? { kind: s.kind === 'edge' ? 'line' : 'gap', p: s.p, n: s.n, a: m.a, b: m.b } : s;
     }
     function same(p, q) { return Math.hypot.apply(null, minus(p, q)) < 0.02; }
-    function add(a, b, gap) {
+    function add(a, b, gap, faces) {
       if (elev) { var both = level(a, b); a = both[0]; b = both[1]; }
       if (dims.some(function (d) { return (same(d.a, a) && same(d.b, b)) || (same(d.a, b) && same(d.b, a)); })) return; // already there
-      var m = newDims(a, b);
+      var m = newDims(a, b, faces);
       m.gap = gap;
       [m].concat(m.kin).forEach(function (m) {
+        m.on = elev && drawingKey(elev);
         choosable(m);
         dims.push(m);
       });
@@ -1848,10 +1886,10 @@ var TOUR = __TOUR_DATA__;
     }
     function take(s) {
       over = null;
-      if (s && s.a) add(s.a, s.b, s.kind === 'gap');
+      if (s && s.a) add(s.a, s.b, s.kind === 'gap', [s.n]);
       else if (s && !first) setFirst(s);
       else if (s && Math.hypot.apply(null, minus(s.p, first.p)) > 0.03) {
-        add(first.p, s.p);
+        add(first.p, s.p, false, [first.n, s.n]);
         setFirst(null);
       }
       status(); draw();
@@ -1935,6 +1973,64 @@ var TOUR = __TOUR_DATA__;
     // A size is drawn a little beside the measured line, so that the line of
     // the model stays visible. Two thin lines lead from the measured points to it.
     var BESIDE = 18, STEP = 23; // STEP: to the next row, when sizes would cover each other
+    // In the room a size stands in the model itself: a copy of the measured
+    // line, moved a little along one direction. So it is parallel to the line
+    // and equally far from it at both ends from wherever one looks, as in
+    // SketchUp. Returns that move, in inches.
+    function beside(m, c) {
+      if (!m.dir || (!running && !moving && Math.hypot.apply(null, minus(m.dirFrom, eye)) > 2)) choose(m, c);
+      return shift([0, 0, 0], m.dir, m.reach * c.th * (1 + (m.level || 0) * STEP / BESIDE));
+    }
+    // The direction: level, upright or square to the line on a surface; on the
+    // free side of the measured thing, not hidden, and not pointing at the visitor.
+    function choose(m, c) {
+      var v = minus(m.b, m.a), l = Math.hypot.apply(null, v) || 1, d = shift([0, 0, 0], v, 1 / l), up = [0, 0, 1], list = [];
+      function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+      function offer(x) {
+        x = shift(x, d, -times(x, d));
+        var n = Math.hypot.apply(null, x);
+        if (n < 0.1) return;
+        x = shift([0, 0, 0], x, 1 / n);
+        if (list.some(function (o) { return Math.abs(times(o, x)) > 0.99; })) return;
+        list.push(x, shift([0, 0, 0], x, -1));
+      }
+      var level = Math.abs(d[2]) < 0.02, upright = Math.abs(d[2]) > 0.9998;
+      if (upright) {
+        (m.faces || []).forEach(function (n) { if (n && Math.abs(n[2]) < 0.02) { offer(cross(n, d)); offer(n); } });
+        if (!list.length) { offer([1, 0, 0]); offer([0, 1, 0]); }
+      } else { offer(up); offer(cross(up, d)); }
+      if (!level && !upright) (m.faces || []).forEach(function (n) { if (n) offer(cross(n, d)); });
+      // the part of the line that is nearest to the visitor counts most for the distance
+      var t = Math.max(0.15, Math.min(0.85, times(minus(eye, m.a), d) / l)), mid = shift(m.a, d, l / 2), some = shift(m.a, d, l * t);
+      var far = Math.max(20, (Math.hypot.apply(null, minus(mid, eye)) + Math.hypot.apply(null, minus(some, eye))) / 2), unit = BESIDE * far * 2 / cv.clientHeight, best = null;
+      var look = shift([0, 0, 0], minus(mid, eye), 1 / (Math.hypot.apply(null, minus(mid, eye)) || 1));
+      list.forEach(function (x) {
+        // how much of the move can be seen: nothing when it points at the visitor or runs along the line
+        var nor = cross(d, look), nl = Math.hypot.apply(null, nor), wide = nl < 0.05 ? 0.3 : Math.abs(times(x, nor) / nl), reach = unit / Math.max(0.55, wide), g = reach * c.th, seen = 0, lies = 0, free = 0;
+        (m.live ? [0.5] : [0.2, 0.5, 0.8]).forEach(function (k) {
+          var p = shift(shift(m.a, d, l * k), x, g), w = minus(p, eye), pl = Math.hypot.apply(null, w), hit = scene.ray(eye, shift([0, 0, 0], w, 1 / pl), pl + 0.6);
+          if (!hit || hit.t > pl - 0.3) { seen++; if (hit) lies++; }
+          if (!m.away) free += Math.sign(scene.around(shift(p, x, 1.5 - g * 2)) - scene.around(shift(p, x, 1.5 - g)));
+        });
+        if (m.away) free = times(minus(mid, m.away), x) > 0 ? 6 : -6;
+        var score = (seen * 1.2 + lies * 0.35) * (m.live ? 3 : 1) + free * 0.5 + Math.min(wide, 0.7) * 4 + (m.dir && times(m.dir, x) > 0.99 ? 1 : 0);
+        if (!best || score > best.score) best = { score: score, x: x, reach: reach };
+      });
+      m.dir = best.x; m.reach = best.reach; m.dirFrom = eye.slice(); m.side = 0;
+    }
+    // Own sizes belong to the drawing they were made on. On another one they
+    // only appear when they lie flat in it, on something that it shows.
+    function drawingKey(w) { return w.n.concat(times(w.at, w.n)).map(function (v) { return Math.round(v * 4); }).join(); }
+    function inDrawing(m) {
+      var w = elev, key = w && drawingKey(w);
+      if (!w || m.live || m.on === key) return true;
+      var t = m.fits;
+      if (t && t.key === key && t.hidden === scene.hidden && t.cut === w.cut) return t.ok;
+      var v = minus(m.b, m.a), l = Math.hypot.apply(null, v), base = times(w.at, w.n), da = times(m.a, w.n) - base, db = times(m.b, w.n) - base;
+      var ok = Math.abs(times(v, w.n)) < Math.max(0.3, l * 0.01) && Math.max(da, db) < w.cut + 0.1 && Math.min(da, db) > -1 && !offWall({ p: m.a }) && !offWall({ p: m.b }) && scene.solidAt(m.a) && scene.solidAt(m.b);
+      m.fits = { key: key, hidden: scene.hidden, cut: w.cut, ok: ok };
+      return ok;
+    }
     // Side of the line, 1 or -1, seen in the direction from a to b.
     function side(c, m, p, vx, vy) {
       var o = m.inner && project(c, m.inner);
@@ -2049,11 +2145,31 @@ var TOUR = __TOUR_DATA__;
       var ends = m.parts[0] || m.parts[STEPS], any = m.parts.indexOf(true) >= 0;
       if (!any && !m.live) { m.el.style.display = 'none'; return; }
       function bare(t) { return flat(c, [0, 1, 2].map(function (k) { return a[k] + (b[k] - a[k]) * t; })); }
+      var o3 = null; // in the room: from the line to its size, in inches
+      if (!elev) {
+        var by = beside(m, c);
+        o3 = [times(by, c.right), times(by, c.up), times(by, c.fwd)];
+        // both the line and its size have to be before the camera
+        if (Math.max(a[2], a[2] + o3[2]) < NEAR + 0.01 && Math.max(b[2], b[2] + o3[2]) < NEAR + 0.01) { m.el.style.display = 'none'; return; }
+        var za = Math.min(a[2], a[2] + o3[2]), zb = Math.min(b[2], b[2] + o3[2]);
+        if (za < NEAR && zb < NEAR) { m.el.style.display = 'none'; return; }
+        t0 = za < NEAR ? (NEAR - za) / (zb - za) : 0; t1 = zb < NEAR ? (NEAR - za) / (zb - za) : 1;
+      }
       var p = bare(t0), q = bare(t1), vx = q[0] - p[0], vy = q[1] - p[1], l = Math.hypot(vx, vy) || 1;
       vx /= l; vy /= l;
-      var s = side(c, m, p, vx, vy), nx = -vy * s, ny = vx * s;
+      var s = o3 ? 1 : side(c, m, p, vx, vy), nx = -vy * s, ny = vx * s;
       var gap = elev ? besideFlat(m, m.level) : BESIDE + (m.level || 0) * STEP, start = 3 + (elev && m.past ? m.past / elev.scale : 0);
-      function spot(t) { var o = bare(t); return [o[0] + nx * gap, o[1] + ny * gap]; }
+      function spot(t) {
+        if (o3) return flat(c, [0, 1, 2].map(function (k) { return a[k] + (b[k] - a[k]) * t + o3[k]; }));
+        var o = bare(t); return [o[0] + nx * gap, o[1] + ny * gap];
+      }
+      if (o3) { // the direction of the size on the screen, and the side it is on
+        var A = bare((t0 + t1) / 2), B = spot((t0 + t1) / 2), P = spot(t0), Q = spot(t1), L = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1;
+        vx = (Q[0] - P[0]) / L; vy = (Q[1] - P[1]) / L;
+        var turned = -vy * (B[0] - A[0]) + vx * (B[1] - A[1]);
+        if (Math.abs(turned) > 1.5 || !m.side) m.side = turned < 0 ? -1 : 1;
+        nx = -vy * m.side; ny = vx * m.side;
+      }
       // small pieces, each black or white for what is behind it
       var PIECES = 24, last = spot(t0), middles = [];
       for (var j = 0; j < PIECES; j++) middles.push(spot(t0 + (t1 - t0) * (j + 0.5) / PIECES));
@@ -2082,9 +2198,10 @@ var TOUR = __TOUR_DATA__;
         var q = flat(c, d[1]);
         g.strokeStyle = g.fillStyle = red ? '#e00' : tone[d[3]] ? '#fff' : '#000';
         g.lineWidth = 1;
-        g.beginPath(); g.moveTo(q[0] + nx * start, q[1] + ny * start); g.lineTo(q[0] + nx * (gap + 5), q[1] + ny * (gap + 5)); g.stroke();
+        var e = o3 ? spot(d[3] ? 1 : 0) : [q[0] + nx * gap, q[1] + ny * gap], ex = e[0] - q[0], ey = e[1] - q[1], el = Math.hypot(ex, ey) || 1;
+        g.beginPath(); g.moveTo(q[0] + ex / el * Math.min(start, el), q[1] + ey / el * Math.min(start, el)); g.lineTo(e[0] + ex / el * 5, e[1] + ey / el * 5); g.stroke();
         g.lineWidth = 1.6;
-        g.beginPath(); g.arc(q[0] + nx * gap, q[1] + ny * gap, 3.5, 0, 7); g.fill();
+        g.beginPath(); g.arc(e[0], e[1], 3.5, 0, 7); g.fill();
       });
       // The text belongs to the middle of the line and turns with it. A clear
       // distance can run past the visitor; if its middle is out of view, the
@@ -2137,18 +2254,25 @@ var TOUR = __TOUR_DATA__;
       else if (!live || !same(live.from, from) || !same(live.to, to)) {
         dropLive();
         var pair = elev ? level(from, to) : [from, to];
-        live = newDims(pair[0], pair[1]); live.from = from; live.to = to;
+        live = newDims(pair[0], pair[1], [first && first.n, over.n]); live.from = from; live.to = to;
         live.gap = over.kind === 'gap';
         [live].concat(live.kin).forEach(function (m) { m.live = true; });
       }
       if (measuring && over && over.kind === 'line') glow(g, c, over, function (p) { return p; }, 5);
-      var list = dims.concat((elev ? elev.dims : []).filter(function (m) {
-        if (elev.sizes && (elev.shown || !m.furniture) && (m.pillars === undefined || m.pillars === wallLook.pillars) && !(m.near >= elev.cut) && !gone[m.key]) return true; // near: things cut away have no sizes
+      var list = dims.filter(function (m) { if (inDrawing(m)) return true; m.el.style.display = 'none'; }).concat((elev ? elev.dims : []).filter(function (m) {
+        if (elev.sizes && (elev.shown || !m.furniture) && (m.pillars === undefined || m.pillars === wallLook.pillars) && !(m.near >= elev.cut) && !(m.thing && behindCut(elev, m.thing)) && !gone[m.key]) return true; // near: things cut away have no sizes
         m.el.style.display = 'none';
       }), live ? [live].concat(live.kin) : []);
       drawn = list;
       rows(c, list);
       list.forEach(function (m) { drawOne(g, c, m, W, H); });
+      if (elev) list.forEach(function (m) { // lines of other sizes stop at a text, as on a drawing
+        if (!m.spots || m.el.style.display === 'none') return;
+        g.save();
+        g.translate(m.spots[2][0], m.spots[2][1]); g.rotate(m.turn * Math.PI / 180);
+        g.clearRect(-m.w / 2 - 1, -m.h / 2 + 2, m.w + 2, m.h - 4);
+        g.restore();
+      });
       if ((dims.length || live || elev) && (!light || light.key !== viewKey(c))) probe();
       if (measuring) {
         if (first) marker(g, project(c, first.p), first.kind);
@@ -2324,13 +2448,54 @@ var TOUR = __TOUR_DATA__;
     function section(w) {
       if (w.slice && w.slice.cut === w.cut && w.slice.hidden === scene.hidden) return w.slice;
       var air = [], deep = times(w.at, w.n), i;
-      for (i = 0; i < 9; i++) { // spots of the cut that the visitor can see are not solid
-        var p = shift(flatPoint(w, w.x0 + (w.x1 - w.x0) * (i % 3 + 0.5) / 3, w.z0 + (w.z1 - w.z0) * (Math.floor(i / 3) + 0.5) / 3), w.n, w.cut);
-        if (scene.sees(eye, p)) air.push([times(p, w.u), times(p, w.v)]);
+      var known = airSpots();
+      for (i = 0; i < 12; i++) { // spots of the cut that can be reached through the air are not solid
+        var p = shift(flatPoint(w, w.x0 + (w.x1 - w.x0) * (i % 4 + 0.5) / 4, w.z0 + (w.z1 - w.z0) * (Math.floor(i / 4) + 0.5) / 3), w.n, w.cut);
+        if (reached(known, p, 2)) air.push([times(p, w.u), times(p, w.v)]);
       }
       w.slice = scene.slice(w.u, w.v, w.n, deep + w.cut, air);
       w.slice.cut = w.cut; w.slice.hidden = scene.hidden;
       return w.slice;
+    }
+    // True when a thing stands wholly behind the black parts of the cut, so that nothing of it can be seen.
+    function behindCut(w, o) {
+      var s = w.slice, f = s && s.fill, i, k;
+      if (!f || o.far >= w.cut) return false;
+      s.behind = s.behind || new Map();
+      if (s.behind.has(o)) return s.behind.get(o);
+      var left = [], X = times(w.at, w.u);
+      for (i = 0; i < 25; i++) left.push([X + o.x0 + (o.x1 - o.x0) * (i % 5 + 0.5) / 5, w.base + o.z0 + (o.z1 - o.z0) * (Math.floor(i / 5) + 0.5) / 5]);
+      for (i = 0; i < f.length && left.length; i += 9) {
+        var t = [0, 3, 6].map(function (j) { var p = [f[i + j], f[i + j + 1], f[i + j + 2]]; return [times(p, w.u), times(p, w.v)]; });
+        left = left.filter(function (p) {
+          var plus = 0, less = 0;
+          for (k = 0; k < 3; k++) { var a = t[k], b = t[(k + 1) % 3], c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); if (c > 0) plus++; else if (c < 0) less++; }
+          return plus && less;
+        });
+      }
+      s.behind.set(o, left.length < 3);
+      return left.length < 3;
+    }
+    // Spots in the open air of the room: what the visitor can see, what can be
+    // seen from there, and so on. So nothing inside walls and furniture.
+    function reached(list, p, tries) {
+      return list.map(function (a) { return [Math.hypot(a[0] - p[0], a[1] - p[1], a[2] - p[2]), a]; }).sort(function (a, b) { return a[0] - b[0]; }).slice(0, tries).some(function (a) { return scene.sees(a[1], p); });
+    }
+    function airSpots() {
+      var f = roomFrame(), w = f.w, old = scene.hidden, left = [], found = [eye.slice()], more = true;
+      if (f.air) return f.air;
+      scene.hidden = null;
+      if (w) for (var i = 0; i < 60; i++) {
+        var p = flatPoint(w, w.x0 + (w.x1 - w.x0) * (i % 5 + 0.45) / 5, w.z0 + (w.z1 - w.z0) * (Math.floor(i / 5) % 4 + 0.45) / 4);
+        p[2] = w.floor + Math.min(w.top, 140) * [0.3, 0.55, 0.88][Math.floor(i / 20)];
+        left.push(p);
+      }
+      while (more) {
+        more = false;
+        left = left.filter(function (p) { if (!reached(found, p, 4)) return true; found.push(p); more = true; });
+      }
+      scene.hidden = old;
+      return (f.air = found);
     }
     // How thick the building is around the room, so that a drawing shows the
     // cut walls, floor and ceiling whole and ends there. In inches, for the
@@ -2374,14 +2539,14 @@ var TOUR = __TOUR_DATA__;
       draw();
     }
     function fitWall(w) {
-      var W = cv.clientWidth, H = cv.clientHeight, side = W < 600 ? 50 : 90, top = 84, below = {};
+      var W = cv.clientWidth, H = cv.clientHeight, side = W < 600 ? 50 : 90, top = W < 600 ? 94 : 84, below = {};
       w.dims.forEach(function (m) { if (m.row && m.always && m.pillars !== false) below[m.row] = 1; });
       var foot = H < 500 ? 120 : W < 600 ? 208 + STEP * Object.keys(below).length : 190;
-      if (slicing && W < 600) foot += 84;
+      if (slicing && W < 600) foot += 122;
       var e = w.edge, x0 = w.x0 - e.l, x1 = w.x1 + e.r, z0 = w.z0 - e.b, z1 = w.z1 + e.t; // with the walls around
       if (w.plan) { // rows of sizes on all four sides
         var q = w.rows, wing = 34, l = wing + STEP * (1 + (q['10'] || 0)), rgt = 12 + (q['11'] ? wing : 0);
-        top = 70 + (q['01'] ? wing : 0); foot = (H < 500 ? 90 : 160) + wing + STEP * (q['00'] || 0) + (slicing ? 84 : 0);
+        top = (W < 600 ? 94 : 70) + (q['01'] ? wing : 0); foot = (H < 500 ? 90 : 160) + wing + STEP * (q['00'] || 0) + (slicing ? 146 : 0);
         w.fit = w.scale = Math.max((x1 - x0) / (W - l - rgt), (z1 - z0) / (H - top - foot));
         w.cx = (x0 + x1) / 2 + (rgt - l) / 2 * w.scale; w.cz = (z0 + z1) / 2 - (foot - top) / 2 * w.scale;
         return;
@@ -2389,7 +2554,7 @@ var TOUR = __TOUR_DATA__;
       w.fit = w.scale = Math.max((x1 - x0) / (W - side * 2), (z1 - z0) / (H - top - foot));
       w.cx = (x0 + x1) / 2; w.cz = (z0 + z1) / 2 - (foot - top) / 2 * w.scale;
       if (W >= 600) { // to the left, away from the buttons
-        var half = (x1 - x0) / 2 / w.scale, over = W / 2 + half + 20 - (W - 342);
+        var half = (x1 - x0) / 2 / w.scale, over = W / 2 + half + 20 - (W - 352);
         w.cx += Math.max(0, Math.min(over, W / 2 - half - 60)) * w.scale;
       }
     }
@@ -2785,7 +2950,7 @@ var TOUR = __TOUR_DATA__;
           if (!r) piece(x, w.x1, last);
         });
       }
-      var things = w.objects.map(function (o) { return { x0: o.lo[0], x1: o.hi[0], z0: Math.max(w.z0, o.lo[2]), z1: Math.min(w.z1, o.hi[2]), near: o.lo[1] }; });
+      var things = w.objects.map(function (o) { return { x0: o.lo[0], x1: o.hi[0], z0: Math.max(w.z0, o.lo[2]), z1: Math.min(w.z1, o.hi[2]), near: o.lo[1], far: o.hi[1] }; });
       function hangs(o) { return o.z0 > w.z0 + 6; }
       chain(things.filter(function (o) { return !hangs(o); }), 'floor', true, 9);
       if (w.middle) { // once with the free ones and once without
@@ -2802,40 +2967,59 @@ var TOUR = __TOUR_DATA__;
           }, dir > 0 ? w.x1 - x : x - w.x0);
         }
         var room = [free(o.x1, 1), free(o.x0, -1)], right = room[0] >= Math.min(24, room[1]), x = right ? o.x1 : o.x0, c = p((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2);
-        function height(a, b) { var m = one(p(x, a), p(x, b), c); m.furniture = true; m.near = o.near; m.row = 'height' + i; sided(m, w.u, o.x1 - o.x0, right, room); w.dims.push(m); }
+        function height(a, b) { var m = one(p(x, a), p(x, b), c); m.furniture = true; m.near = o.near; m.thing = o; m.row = 'height' + i; sided(m, w.u, o.x1 - o.x0, right, room); w.dims.push(m); }
         height(hangs(o) ? o.z0 : w.z0, o.z1);
         if (!hangs(o)) return;
         height(w.z0, o.z0); // how high it hangs
-        var m = one(p(o.x0, o.z1), p(o.x1, o.z1), c); m.furniture = true; m.near = o.near; w.dims.push(m);
+        var m = one(p(o.x0, o.z1), p(o.x1, o.z1), c); m.furniture = true; m.near = o.near; m.thing = o; w.dims.push(m);
       });
     }
     function showFurniture(on) {
-      var w = elev, hand = w.hand !== undefined;
-      var deep = w.columns.reduce(function (d, c) { return c.middle && !wallLook.pillars ? d : Math.max(d, c.far + 1); }, STAND);
+      var w = elev, real = slicing && !w.plan; // real: a true section, with everything behind the cut
       w.shown = on;
-      if (hand) w.cut = w.hand;
-      else if (w.plan) w.cut = w.most;
-      else w.cut = Math.min(Math.max(deep, on ? w.front + 1 : 0), Math.max(STAND, w.room - 1));
-      // the section that is moved by hand shows everything behind it
-      var hide = !on ? (hand && !w.plan ? w.byHand : w.without) : hand && !w.plan ? new Uint8Array(scene.count) : w.withAll, middle = roomFrame().middle;
+      w.cut = slicing && w.hand !== undefined ? w.hand : automaticCut(w);
+      var hide = on ? (real ? new Uint8Array(scene.count) : w.withAll) : real ? w.byHand : w.without, middle = roomFrame().middle;
       scene.hidden = wallLook.pillars ? hide : hide.map(function (v, i) { return v || middle[i]; });
       over = null; showCut(); draw();
     }
+    // Just in front of everything that the drawing of a wall shows; from above just under the ceiling.
+    function automaticCut(w) {
+      if (w.plan) return w.most;
+      var deep = w.columns.reduce(function (d, c) { return c.middle && !wallLook.pillars ? d : Math.max(d, c.far + 1); }, STAND);
+      return Math.min(Math.max(deep, w.shown ? w.front + 1 : 0), Math.max(STAND, w.room - 1));
+    }
     // ---------- moving the section ----------
     // One slider: from the wall towards the visitor or, seen from above, from
-    // the floor to the ceiling. Closing it goes back to the automatic place.
-    var slicing = false;
+    // the floor to the ceiling. Beside it a small picture of the room shows
+    // where the section is; its line can be dragged too. Closing it goes back
+    // to the automatic drawing.
+    var slicing = false, SMALL = [132, 104]; // size of the small picture
+    // The furthest place of the section: before the panels on the wall behind
+    // the viewer, because from inside them there is nothing to see.
+    function furthest(w) {
+      if (w.last) return w.last;
+      if (w.plan) return (w.last = w.most);
+      var old = scene.hidden, skin = 0, from = Math.max(0, w.room - 9);
+      scene.hidden = null;
+      for (var i = 0; i < 40; i++) {
+        var p = shift(flatPoint(w, w.x0 + (w.x1 - w.x0) * (i % 8 + 0.5) / 8, w.z0 + (w.z1 - w.z0) * (Math.floor(i / 8) + 0.5) / 5), w.n, from), t = away(p, w.n, 12);
+        if (t > 1 && t < 8.9) skin = Math.max(skin, 9 - t);
+      }
+      scene.hidden = old;
+      return (w.last = Math.max(4, Math.floor(w.room - skin - 0.5)));
+    }
     function showCut() {
       var w = elev, on = slicing && !!w;
       $('cutRow').style.display = on ? '' : 'none';
       $('wallCut').classList.toggle('lit', on); $('wallCut').setAttribute('aria-expanded', on);
       if (!on) return;
       var r = $('cutAt');
-      r.min = w.plan ? 6 : 2; r.max = Math.floor(w.plan ? w.most : w.room - 1); r.value = w.cut;
-      $('cutText').textContent = 'Cut ' + feet(w.cut) + (w.plan ? ' above the floor' : ' from the wall');
+      r.min = w.plan ? 6 : 2; r.max = furthest(w); r.value = w.cut;
+      $('cutText').textContent = feet(w.cut) + (w.plan ? ' above the floor' : ' from the wall');
       $('cutLow').textContent = w.plan ? 'Floor' : 'Wall'; $('cutHigh').textContent = w.plan ? 'Ceiling' : 'You';
       r.setAttribute('aria-valuetext', $('cutText').textContent);
       $('cutAuto').classList.toggle('lit', w.hand === undefined);
+      drawSmall();
     }
     function setSlicing(on) {
       if (!elev || moving) return;
@@ -2843,14 +3027,88 @@ var TOUR = __TOUR_DATA__;
       if (!on) delete elev.hand;
       showFurniture(elev.shown); fitWall(elev); pointTools();
     }
+    function moveCut(inches) {
+      if (!elev || moving) return;
+      elev.cut = elev.hand = Math.max(+$('cutAt').min, Math.min(furthest(elev), inches));
+      over = null; showCut(); draw();
+    }
     $('wallCut').onclick = function () { setSlicing(!slicing); };
     $('cutAuto').onclick = function () { if (elev && !moving) { delete elev.hand; showFurniture(elev.shown); } };
-    $('cutAt').oninput = function () {
-      if (!elev || moving) return;
-      var first = elev.hand === undefined;
-      elev.hand = +this.value;
-      if (first) showFurniture(elev.shown); else { elev.cut = elev.hand; over = null; showCut(); draw(); }
-    };
+    $('cutAt').oninput = function () { moveCut(+this.value); };
+
+    // The room for the small picture: from above when a wall is drawn, from
+    // the side when the room is seen from above.
+    function smallView() {
+      var f = roomFrame(), w;
+      if (!elev.plan) {
+        if (!f.w) return null;
+        if (!f.small) {
+          w = f.small = Object.assign({}, f.w); w.edge = edges(w, Math.min(w.top, 110)); w.cut = w.most = Math.min(w.top - 1, 150);
+          sortPlan(w); picture(w, w.withAll);
+        }
+        return f.small;
+      }
+      if (!f.side) {
+        w = elev.from || wallsAround()[0];
+        if (!w) return null;
+        w = f.side = Object.assign({}, w);
+        if (!w.withAll) { if (!w.holes) readWall(w); sortFurniture(w); }
+        w.shown = true; w.cut = Math.min(automaticCut(w), furthest(w)); picture(w, w.withAll);
+      }
+      return f.side;
+    }
+    // Draws w on the screen canvas, copies it, and draws the screen again before anyone sees it.
+    function picture(w, hide) {
+      var now = elev, hidden = scene.hidden, k = 3, e = w.edge, x0 = w.x0 - e.l, x1 = w.x1 + e.r, z0 = w.z0 - e.b, z1 = w.z1 + (w.plan ? e.t : 2);
+      w.edge = Object.assign({}, e, { t: w.plan ? e.t : 2 });
+      var per = Math.max((x1 - x0) / (SMALL[0] - 14), (z1 - z0) / (SMALL[1] - 14)), pic = document.createElement('canvas'), W = cv.clientWidth, H = cv.clientHeight;
+      w.scale = Math.max((x1 - x0) / W, (z1 - z0) / H); w.cx = (x0 + x1) / 2; w.cz = (z0 + z1) / 2;
+      elev = w; scene.hidden = hide; w.slice = null;
+      scene.draw(flatCamera());
+      var r = cv.width / W, iw = (x1 - x0) / w.scale, ih = (z1 - z0) / w.scale;
+      pic.width = SMALL[0] * k; pic.height = SMALL[1] * k;
+      var pw = (x1 - x0) / per, ph = (z1 - z0) / per, g = pic.getContext('2d');
+      g.scale(k, k); g.imageSmoothingQuality = 'high';
+      g.drawImage(cv, (W - iw) / 2 * r, (H - ih) / 2 * r, iw * r, ih * r, (SMALL[0] - pw) / 2, (SMALL[1] - ph) / 2, pw, ph);
+      elev = now; scene.hidden = hidden; w.edge = e;
+      w.small = { pic: pic, per: per, cx: w.cx, cz: w.cz };
+      draw();
+    }
+    // Spot of the small picture for a point of the model, and its direction towards the viewer.
+    function onSmall(v, p) { return [SMALL[0] / 2 + (times(minus(p, v.at), v.u) - v.small.cx) / v.small.per, SMALL[1] / 2 - (times(p, v.v) - v.base - v.small.cz) / v.small.per]; }
+    function drawSmall() {
+      var c = $('cutMap'), v = smallView(), w = elev;
+      c.style.display = v ? '' : 'none';
+      if (!v) return;
+      if (c.width !== SMALL[0] * 3) { c.width = SMALL[0] * 3; c.height = SMALL[1] * 3; }
+      var g = c.getContext('2d'), base = shift(w.at, w.n, w.cut), ends = [];
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#f5f5f1'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(v.small.pic, 0, 0); g.scale(3, 3);
+      if (w.plan) ends = [shift(shift(v.at, v.u, v.x0 - 12), w.n, w.floor + w.cut - v.at[2]), shift(shift(v.at, v.u, v.x1 + 12), w.n, w.floor + w.cut - v.at[2])];
+      else ends = [shift(base, w.u, w.x0 - 12), shift(base, w.u, w.x1 + 12)];
+      var a = onSmall(v, ends[0]), b = onSmall(v, ends[1]), t = onSmall(v, shift(ends[0], w.n, 10)), l = Math.hypot(t[0] - a[0], t[1] - a[1]) || 1, n = [(t[0] - a[0]) / l, (t[1] - a[1]) / l];
+      // what is cut away is dimmed
+      g.fillStyle = 'rgba(245, 245, 241, .72)'; g.beginPath(); g.moveTo(a[0] - 0, a[1]); g.lineTo(b[0], b[1]); g.lineTo(b[0] + n[0] * 300, b[1] + n[1] * 300); g.lineTo(a[0] + n[0] * 300, a[1] + n[1] * 300); g.fill();
+      g.strokeStyle = g.fillStyle = '#e02b2b'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      [a, b].forEach(function (p) { // arrows: which way the drawing looks
+        g.beginPath(); g.moveTo(p[0] - n[0] * 10, p[1] - n[1] * 10); g.lineTo(p[0] + n[1] * 5, p[1] - n[0] * 5); g.lineTo(p[0] - n[1] * 5, p[1] + n[0] * 5); g.fill();
+      });
+      c.way = { v: v, n: n, at: a };
+    }
+    var pulling = null;
+    function pull(e) {
+      var b = $('cutMap').getBoundingClientRect(), x = (e.clientX - b.left) / b.width * SMALL[0], y = (e.clientY - b.top) / b.height * SMALL[1], m = $('cutMap').way;
+      return ((x - m.at[0]) * m.n[0] + (y - m.at[1]) * m.n[1]) * m.v.small.per;
+    }
+    $('cutMap').addEventListener('pointerdown', function (e) {
+      if (!elev || moving || !this.way) return;
+      e.preventDefault(); this.setPointerCapture(e.pointerId);
+      var off = pull(e);
+      if (Math.abs(off) > 14 * this.way.v.small.per) { moveCut(Math.round(elev.cut + off)); off = 0; } // a tap elsewhere brings the line there
+      pulling = off;
+    });
+    $('cutMap').addEventListener('pointermove', function (e) { if (pulling !== null) moveCut(Math.round(elev.cut + pull(e) - pulling)); });
+    ['pointerup', 'pointercancel'].forEach(function (n) { $('cutMap').addEventListener(n, function () { pulling = null; }); });
     // ---------- the room from above ----------
     // The same flat drawing, looking straight down. Everything that hangs
     // from the ceiling is left out, and the ceiling itself is cut away.
@@ -2971,7 +3229,7 @@ var TOUR = __TOUR_DATA__;
     }
     function sortPlan(w) {
       var base = times(w.at, w.u), wide = w.x1 - w.x0, deep = w.z1 - w.z0, shown = [], list = scene.boxes([w.u, w.v, [0, 0, 1]]);
-      w.without = new Uint8Array(scene.count); w.withAll = new Uint8Array(scene.count); w.byHand = w.without; w.things = []; w.front = 0;
+      w.without = new Uint8Array(scene.count); w.withAll = new Uint8Array(scene.count); w.things = []; w.front = 0;
       var middle = roomFrame().middle, groups = {}; // the box of every group: x0, x1, y0, y1, lowest point
       list.forEach(function (b) {
         b.lo[0] -= base; b.hi[0] -= base; b.lo[1] -= w.base; b.hi[1] -= w.base; b.lo[2] -= w.floor; b.hi[2] -= w.floor;
