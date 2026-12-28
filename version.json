@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 100595,
-  "notes": "Contractor tour: tap a wall to see its front elevation, or see the room from above, both flat and without perspective, with sizes of walls, openings and furniture. An eraser removes single sizes, and sizes no longer cover each other."
+  "size": 102606,
+  "notes": "Contractor tour: tap a wall to see its front elevation, or see the room from above, both flat and without perspective, with sizes of walls, openings and furniture. Pillars and partitions can be hidden. An eraser removes single sizes, and sizes no longer cover each other."
 }
