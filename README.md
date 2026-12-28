@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.7.0)
+# 360 Tour Builder for SketchUp (version 0.7.1)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -32,12 +32,13 @@ Choose *Layers: As saved in each scene* in the panel if your scenes deliberately
 Tick the scenes the contractor should be able to stand at and click **Contractor tour (3D)...**. No 360s are needed.
 You get one HTML file that holds the real 3D model and opens in any up-to-date browser, also on a phone and offline.
 - Same arrows, rooms, floor plan and optional password as the client tour.
-- Height slider on the right: 1 ft to 8 ft above the floor (stops 3 inches under a lower ceiling), with a button back to eye height.
+- **Height** button in the bottom bar opens a slider: 1 ft to 8 ft above the floor (stops 3 inches under a lower ceiling), with a button back to eye height.
 - Joystick (bottom left) or the W A S D keys to move inside the room. The camera stays 1'6" from walls and anything else at
   camera height (in narrower places it stays in the middle). Door-sized openings up to 4'6", window openings and floor edges
   are closed; use the arrows or the floor plan to go to another room.
 - **Measure** (ruler button or the M key): tap two points to get the real size between them in feet and inches. Points snap to
-  corners, midpoints and edges; hold a finger to magnify and aim, release to place. Slanted sizes also show across and up.
+  corners, midpoints and edges; hold a finger to magnify and aim, release to place. Sizes are drawn beside the line of the model.
+  A slanted size gets its level and upright sizes automatically; deleting the slanted one deletes all three.
   Rounding is 1/8" and can be set from 1/16" to 1". Tap a size to delete it. Sizes are not stored in the file.
 - Scenes above the building are left out with a message. Use **+ Place 360 point** inside each room.
 - Exactly what is visible in SketchUp is exported. To make a heavy file lighter, hide layers such as plants or decoration first.
