@@ -28,12 +28,12 @@ module SU360Tour
         @defs = []          # { entities:, prims:, edges: }
         @def_index = {}
         @children = {}
-        @instances = []     # [definition index, matrix, material index, pivot index]
+        @instances = []     # [definition index, matrix, material index, pivot index, number of the group it is in]
         @pivots = []        # [x, y, angle] of components that always face the camera
         @tag_on = {}
         @blob = ''.b
         @image_defs = image_definitions
-        walk(:model, model.entities, Geom::Transformation.new, INHERIT, -1)
+        walk(:model, model.entities, Geom::Transformation.new, INHERIT, -1, -1)
         @total = @defs.map { |d| d[:entities].length }.inject(0, :+)
         @done = 0
         @current = 0
@@ -72,7 +72,7 @@ module SU360Tour
         @instances.each { |i| @blob << i[1].pack('e16') }
         {
           defs: @defs.map { |d| { p: d[:prims], e: d[:edges] } },
-          instances: @instances.map { |i| [i[0], i[2], i[3]] },
+          instances: @instances.map { |i| [i[0], i[2], i[3], i[4]] },
           matrices: matrices,
           pivots: @pivots,
           materials: @materials.each_with_index.map { |m, i| material_data(m, material_images[i]) },
@@ -117,7 +117,7 @@ module SU360Tour
         end
       end
 
-      def walk(key, entities, matrix, material, pivot)
+      def walk(key, entities, matrix, material, pivot, parent)
         unless @def_index[key]
           @def_index[key] = @defs.size
           @defs << { entities: entities, prims: [], edges: nil, open: {}, inherits_texture: false }
@@ -125,14 +125,15 @@ module SU360Tour
         end
         index = @def_index[key]
         @defs[index][:inherits_texture] ||= material != INHERIT && !@materials[material].texture.nil?
-        @instances << [index, matrix_array(matrix), material, pivot]
+        me = @instances.size
+        @instances << [index, matrix_array(matrix), material, pivot, parent]
         @children[key].each do |e|
           d = definition_of(e)
           tr = matrix * e.transformation
           mat = e.material ? material_index(e.material) : material
           piv = pivot
           piv = add_pivot(tr) if piv == -1 && d.behavior.always_face_camera?
-          walk(d, d.entities, tr, mat, piv)
+          walk(d, d.entities, tr, mat, piv, me)
         end
       end
 

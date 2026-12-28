@@ -45,6 +45,8 @@ You get one HTML file that holds the real 3D model and opens in any up-to-date b
   A slanted size gets its level and upright sizes automatically; deleting the slanted one deletes all three.
   Rounding is 1/8" and can be set from 1/16" to 1". Tap a size to delete it. Sizes are not stored in the file.
 - **Wall elevation** (house button or the E key): tap a wall to see it straight on, without perspective. Wall, door and window
+- **Top view**: in the elevation tools, shows the room from above without perspective. The ceiling and what hangs from it are left out, so depths can be read and measured.
+- **Furniture sizes**: widths, heights and depths appear by themselves, columns included. The **Eraser** among the measuring tools removes single sizes, and Undo brings them back.
   sizes appear by themselves; Previous and Next go around the room; measuring works there too. Things that stand out more than
   10 inches from the wall (sofas, wardrobes, tables) are hidden until you press Furniture. Press the button again to go back.
 - Scenes above the building are left out with a message. Use **+ Place 360 point** inside each room.
