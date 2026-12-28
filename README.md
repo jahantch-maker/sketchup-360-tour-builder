@@ -1,4 +1,4 @@
-# 360 Tour Builder for SketchUp (version 0.6.1)
+# 360 Tour Builder for SketchUp (version 0.7.0)
 
 Works in SketchUp 2019 and 2024 (Windows).
 
@@ -36,6 +36,9 @@ You get one HTML file that holds the real 3D model and opens in any up-to-date b
 - Joystick (bottom left) or the W A S D keys to move inside the room. The camera stays 1'6" from walls and anything else at
   camera height (in narrower places it stays in the middle). Door-sized openings up to 4'6", window openings and floor edges
   are closed; use the arrows or the floor plan to go to another room.
+- **Measure** (ruler button or the M key): tap two points to get the real size between them in feet and inches. Points snap to
+  corners, midpoints and edges; hold a finger to magnify and aim, release to place. Slanted sizes also show across and up.
+  Rounding is 1/8" and can be set from 1/16" to 1". Tap a size to delete it. Sizes are not stored in the file.
 - Scenes above the building are left out with a message. Use **+ Place 360 point** inside each room.
 - Exactly what is visible in SketchUp is exported. To make a heavy file lighter, hide layers such as plants or decoration first.
 - The panel shows the file size when it is saved. Material pictures are reduced to 512-1024 pixels.

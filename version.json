@@ -1,6 +1,6 @@
 {
-  "version": "0.6.1",
+  "version": "0.7.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 68507,
-  "notes": "Fixes windows opening and closing again and again after an update. New versions now show up within about a minute."
+  "size": 78237,
+  "notes": "Contractor tour: measure between any two points, with snapping to corners, midpoints and edges, a magnifier for fingers, and rounding from 1/16 to 1 inch."
 }
