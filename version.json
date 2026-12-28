@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 90377,
-  "notes": "Contractor tour: tap a wall to see its front elevation, flat and without perspective, with wall, door and window sizes."
+  "size": 90551,
+  "notes": "Contractor tour: tap a wall to see its front elevation, flat and without perspective, with or without furniture, with wall, door and window sizes."
 }
