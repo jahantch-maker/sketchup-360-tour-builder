@@ -35,38 +35,54 @@
   .arrow .chev svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
   .arrow:hover .chev svg path { fill: #fff; }
   .arrow .lab { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; padding: 3px 8px; border-radius: 10px; background: rgba(0,0,0,.55); pointer-events: none; }
-  #controls { position: fixed; right: 12px; bottom: 14px; padding: 6px; z-index: 3; }
-  #controls .row { display: flex; gap: 4px; justify-content: flex-end; }
-  #controls button { width: 44px; height: 40px; border: 0; background: transparent; color: #fff; font-size: 20px; cursor: pointer; border-radius: 7px; padding: 0; }
-  #controls button:hover { background: rgba(255,255,255,.14); }
-  #hint { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 20px; font-size: 14px; text-align: center; pointer-events: none; transition: opacity .6s; }
+  #controls { position: fixed; right: 12px; bottom: 14px; padding: 5px; z-index: 3; border-radius: 14px; overflow: hidden; }
+  #controls .row { display: flex; gap: 2px; justify-content: flex-end; }
+  .key { position: relative; flex: none; width: 46px; height: 44px; border: 0; padding: 0; background: transparent; color: #fff; font: 600 13px/1.2 "Segoe UI", Roboto, Arial, sans-serif; cursor: pointer; border-radius: 10px; text-align: center; transition: background .2s; }
+  .key:hover { background: rgba(255,255,255,.14); }
+  .key small { display: block; font-size: 10px; font-weight: 400; opacity: .9; white-space: nowrap; }
+  .key svg { width: 20px; height: 20px; display: block; margin: 0 auto 1px; }
+  .key:disabled { opacity: .4; cursor: default; }
+  .key.on { background: #ff6a00; }
+  .key select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+  .key select option { color: #111; background: #fff; }
+  .key:focus-within { outline: 2px solid rgba(255,255,255,.7); outline-offset: -2px; }
+  .key:focus:not(:focus-visible), .key.pick:focus-within { outline: 0; }
+  #measure svg, #fs svg { width: 23px; height: 23px; margin: auto; }
+  #barText { display: none; font-size: 11.5px; text-align: center; padding: 3px 4px 6px; white-space: nowrap; }
+  .tool { display: none; }
+  .measuring #barText, .measuring .tool { display: block; }
+  .measuring .pick { display: flex; flex-direction: column; justify-content: center; }
+  .measuring #measure, .measuring #fs { display: none; }
+  #hint { z-index: 1; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 20px; font-size: 14px; text-align: center; pointer-events: none; transition: opacity .6s; }
   #err { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 30px; color: #ddd; }
   #lock { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #15191f; }
   #lock form { width: 300px; padding: 24px; text-align: center; }
   #lock input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #556; background: #0f1216; color: #fff; font-size: 15px; margin: 12px 0; }
   #lock button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #1f9a50; color: #fff; font-size: 15px; cursor: pointer; }
   #lockMsg { color: #ff8a80; min-height: 18px; font-size: 13px; margin-top: 8px; }
-  #controls #hBtn { width: 54px; font-size: 13px; font-weight: 600; line-height: 1.15; font-family: inherit; }
-  #hBtn small { display: block; font-size: 10px; font-weight: 400; opacity: .85; }
-  #controls .on { background: #ff6a00 !important; }
-  #height { display: none; min-width: 166px; align-items: center; gap: 4px; padding-bottom: 6px; user-select: none; -webkit-user-select: none; }
-  #height.open { display: flex; }
-  .heightOpen #panel { max-height: calc(100% - 192px); }
-  #hTrack { position: relative; flex: 1; height: 44px; margin: 0 16px; cursor: pointer; outline: none; touch-action: none; }
-  #hTrack::before { content: ""; position: absolute; top: 20px; left: 0; right: 0; height: 4px; border-radius: 2px; background: rgba(255,255,255,.45); }
-  #hTrack::after { content: ""; position: absolute; inset: 0 -16px; }
-  #hStd { position: absolute; top: 13px; width: 2px; height: 18px; margin-left: -1px; background: #fff; }
-  #hThumb { position: absolute; top: 9px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #ff6a00; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+  #height { position: fixed; width: 92px; height: 340px; max-height: calc(100% - 24px); z-index: 4; border-radius: 14px; visibility: hidden; display: flex; flex-direction: column; align-items: flex-start; padding: 18px 0 5px 5px; background: rgba(20, 24, 30, .78); user-select: none; -webkit-user-select: none; touch-action: none; }
+  #hTrack { margin-left: -5px; }
+  #height.open { visibility: visible; }
+  #hTrack { position: relative; flex: 1; align-self: stretch; margin-bottom: 18px; cursor: pointer; outline: none; touch-action: none; }
+  #hTrack::before { content: ""; position: absolute; left: 68px; top: 0; bottom: 0; width: 4px; margin-left: -2px; border-radius: 2px; background: rgba(255,255,255,.45); }
+  #hTrack::after { content: ""; position: absolute; inset: -16px 0; }
+  .mark { position: absolute; left: 0; width: 60px; height: 0; font-size: 10.5px; line-height: 0; text-align: right; padding-right: 17px; opacity: .8; white-space: nowrap; pointer-events: none; }
+  .mark::after { content: ""; position: absolute; right: 0; top: -.5px; width: 8px; height: 1px; background: #fff; }
+  .mark.foot { opacity: 1; font-weight: 600; }
+  .mark.foot::after { width: 13px; }
+  .mark.std { opacity: 1; font-weight: 700; color: #ffa45c; }
+  .mark.std::after { width: 13px; top: -1px; height: 2px; background: #ffa45c; }
+  #hThumb { position: absolute; left: 68px; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #ff6a00; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); z-index: 1; }
   #hTrack:focus-visible #hThumb { outline: 3px solid #fff; outline-offset: 2px; }
-  #controls #hReset { border: 1px solid rgba(255,255,255,.5); font-size: 12px; height: 34px; width: 44px; font-family: inherit; }
   @media (max-width: 480px) {
-    #controls { right: 10px; padding: 5px; }
+    #controls { right: 10px; }
     #controls .row { gap: 1px; }
-    #controls button { width: 36px; }
-    #controls #hBtn { width: 48px; }
-    #panel, .heightOpen #panel { max-height: calc(100% - 206px); }
+    .key { width: 40px; }
+    body #joy { left: 8px; }
+    .key.slim { width: 36px; }
+    #panel { max-height: calc(100% - 206px); }
   }
-  @media (max-width: 350px) { #zin, #zout { display: none; } } /* pinching still zooms */
+  @media (max-width: 350px) { body #joy { transform: scale(.7); transform-origin: left bottom; } }
   #joy { position: fixed; left: 12px; bottom: 14px; width: 116px; height: 116px; border-radius: 50%; background: rgba(20,24,30,.38); border: 2px solid rgba(255,255,255,.55); touch-action: none; cursor: grab; z-index: 3; user-select: none; -webkit-user-select: none; transition: border-color .15s; }
   #joy.stop { border-color: #ff6a00; }
   #joy i { position: absolute; width: 0; height: 0; border: 6px solid transparent; opacity: .75; pointer-events: none; }
@@ -92,15 +108,6 @@
   .measuring .size.on button { display: block; }
   .measuring #arrows { display: none; }
   .measuring #pano { cursor: crosshair; }
-  #measure svg { width: 22px; height: 22px; display: block; margin: auto; }
-  #bar { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 10px; display: none; z-index: 3; text-align: center; }
-  .measuring #bar { display: block; }
-  #barText { font-size: 13px; margin-bottom: 7px; min-height: 17px; }
-  #bar .row { display: flex; gap: 6px; justify-content: center; }
-  #bar button, #bar select { height: 36px; border: 1px solid rgba(255,255,255,.45); border-radius: 8px; background: rgba(0,0,0,.25); color: #fff; font-size: 13px; padding: 0 9px; cursor: pointer; font-family: inherit; }
-  #bar select option { color: #111; background: #fff; }
-  #bar button:disabled { opacity: .4; cursor: default; }
-  @media (max-width: 899px) { #bar { top: 72px; width: max-content; max-width: calc(100% - 24px); } }
   #loupe { position: fixed; width: 132px; height: 132px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 3px 12px rgba(0,0,0,.5); display: none; pointer-events: none; z-index: 4; background: #ccc; }
   #snapName { position: fixed; display: none; pointer-events: none; z-index: 4; padding: 3px 8px; border-radius: 10px; font-size: 12px; background: rgba(0,0,0,.72); transform: translate(-50%, 0); white-space: nowrap; }
   #err { z-index: 7; background: #15191f; }
@@ -111,17 +118,6 @@
 <div id="arrows"></div>
 <canvas id="lines"></canvas>
 <div id="sizes"></div>
-<div id="bar" class="glass">
-  <div id="barText"></div>
-  <div class="row">
-    <select id="round" title="Round sizes to" aria-label="Round sizes to">
-      <option value="0.0625">1/16"</option><option value="0.125">1/8"</option><option value="0.25">1/4"</option><option value="0.5">1/2"</option><option value="1">1"</option>
-    </select>
-    <button id="undo">Undo</button>
-    <button id="clear">Delete all</button>
-    <button id="barClose">Done</button>
-  </div>
-</div>
 <canvas id="loupe" width="264" height="264"></canvas>
 <div id="snapName"></div>
 <div id="fade"></div>
@@ -130,19 +126,24 @@
 <div id="panel" class="glass"><div class="tabs" id="tabs"></div><div id="plan"></div><div id="rooms"></div></div>
 <div id="joy" title="Move (or use the W A S D keys)" aria-label="Move around the room"><i></i><i></i><i></i><i></i><div id="knob"></div></div>
 <div id="controls" class="glass">
-  <div id="height">
-    <div id="hTrack" role="slider" tabindex="0" aria-orientation="horizontal" aria-label="Camera height above the floor" aria-valuemin="12" aria-valuemax="96">
-      <div id="hStd"></div><div id="hThumb"></div>
-    </div>
-    <button id="hReset" title="Back to normal eye height">Reset</button>
-  </div>
+  <div id="barText"></div>
   <div class="row">
-  <button id="hBtn" title="Camera height" aria-expanded="false" aria-controls="height"><small>Height</small><span id="hNow"></span></button>
-  <button id="zin" title="Zoom in">+</button>
-  <button id="zout" title="Zoom out">&minus;</button>
-  <button id="measure" title="Measure (M)" aria-label="Measure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5Z M6 13l2 2 M9 10l3 3 M12 7l2 2 M15 4l2.6 2.6"/></svg></button>
-  <button id="fs" title="Full screen">&#x26F6;</button>
+    <button id="hBtn" class="key" title="Camera height" aria-expanded="false" aria-controls="height"><small>Height</small><span class="now"></span></button>
+    <button id="measure" class="key" title="Measure (M)" aria-label="Measure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5Z M6 13l2 2 M9 10l3 3 M12 7l2 2 M15 4l2.6 2.6"/></svg></button>
+    <button id="fs" class="key" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5"/></svg></button>
+    <div class="key tool pick" title="Round sizes to"><small>Round</small><span id="roundNow"></span>
+      <select id="round" aria-label="Round sizes to">
+        <option value="0.0625">1/16"</option><option value="0.125">1/8"</option><option value="0.25">1/4"</option><option value="0.5">1/2"</option><option value="1">1"</option>
+      </select>
+    </div>
+    <button id="undo" class="key tool slim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4 M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg><small>Undo</small></button>
+    <button id="clear" class="key tool" style="width:48px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16 M9 7V4h6v3 M6.5 7l1 13h9l1-13 M10 11v5.5 M14 11v5.5"/></svg><small>Delete all</small></button>
+    <button id="barClose" class="key tool on slim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg><small>Done</small></button>
   </div>
+</div>
+<div id="height" class="glass">
+  <div id="hTrack" role="slider" tabindex="-1" aria-orientation="vertical" aria-label="Camera height above the floor" aria-valuemin="6" aria-valuemax="84"><div id="hThumb"></div></div>
+  <button id="hClose" class="key on" title="Close" tabindex="-1"><small>Height</small><span class="now"></span></button>
 </div>
 <div id="hint" class="glass">Drag to look around &middot; Pinch or scroll to zoom<br>Joystick: move in the room &middot; Height button: up or down<br>Arrows or &#9776;: go to another room</div>
 <div id="load">Opening the 3D model&hellip;</div>
@@ -933,7 +934,7 @@ var TOUR = __TOUR_DATA__;
 
   function start(T) {
     var cv = $('pano'), scene = Scene(cv, T.model);
-    var H_MIN = 12, H_MAX = 96, H_STD = T.standardHeight;
+    var H_MIN = 6, H_MAX = 84, H_STD = Math.min(84, T.standardHeight);
     var pts = T.points, links = T.links || [], floors = T.floors || [];
     pts.forEach(function (p) {
       p.xy = [p.pos[0] / 0.0254, p.pos[1] / 0.0254];
@@ -980,11 +981,12 @@ var TOUR = __TOUR_DATA__;
 
     // ---------- camera height ----------
     function height() { return Math.max(low, Math.min(want, limit)); }
-    function feet(inches) { var i = Math.round(inches); return Math.floor(i / 12) + "'-" + (i % 12) + '"'; }
-    function place(inches) { return (inches - H_MIN) / (H_MAX - H_MIN) * 100 + '%'; }
+    function feet(inches) { var i = Math.round(inches); return (i < 12 ? '' : Math.floor(i / 12) + "'-") + (i % 12) + '"'; }
+    function place(inches) { return (H_MAX - inches) / (H_MAX - H_MIN) * 100 + '%'; }
     function showHeight() {
       var h = height();
-      $('hThumb').style.left = place(h); $('hNow').textContent = feet(h);
+      $('hThumb').style.top = place(h);
+      Array.prototype.forEach.call(document.querySelectorAll('.now'), function (el) { el.textContent = feet(h); });
       $('hTrack').setAttribute('aria-valuenow', Math.round(h)); $('hTrack').setAttribute('aria-valuetext', feet(h));
     }
     function setHeight(inches) {
@@ -1007,27 +1009,69 @@ var TOUR = __TOUR_DATA__;
       var r = room.range(eye[0], eye[1], height());
       low = Math.max(H_MIN, Math.min(H_MAX, r[0])); limit = Math.max(low, Math.min(H_MAX, r[1]));
     }
-    $('hStd').style.left = place(H_STD);
-    $('hReset').textContent = feet(H_STD);
-    $('hReset').onclick = function () { firstTouch(); setHeight(H_STD); };
-    $('hBtn').onclick = function () {
-      var open = $('height').classList.toggle('open');
-      document.body.classList.toggle('heightOpen', open);
-      $('hBtn').classList.toggle('on', open); $('hBtn').setAttribute('aria-expanded', open);
-      firstTouch();
-    };
+    for (var mark = H_MIN; mark <= H_MAX; mark += 6) { // a line every 6 inches; the normal eye height in orange
+      var line = document.createElement('div');
+      line.className = 'mark' + (mark === H_STD ? ' std' : mark % 12 ? '' : ' foot');
+      line.style.top = place(mark); line.textContent = feet(mark);
+      $('hTrack').appendChild(line);
+    }
+
+    // ---------- opening in place ----------
+    // A bubble grows out of the button that was pressed and shrinks back into it.
+    var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var EASE = 'cubic-bezier(.3, 1.25, .45, 1)', heightMove = null, barMove = null;
+    function showSlider(open) {
+      var box = $('height'), btn = $('hBtn');
+      if (box.classList.contains('open') === open) return;
+      if (open) { // its button lies exactly over the button in the bar
+        var b = btn.getBoundingClientRect(), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+        $('hClose').style.width = b.width + 'px';
+        box.style.left = Math.min(W - 96, b.left - 5) + 'px';
+        box.style.bottom = H - b.bottom - 5 + 'px';
+      }
+      box.classList.toggle('open', open); btn.setAttribute('aria-expanded', open);
+      $('hTrack').tabIndex = $('hClose').tabIndex = open ? 0 : -1;
+      if (heightMove) heightMove.cancel();
+      heightMove = null;
+      if (calm || !box.animate) return;
+      var small = 'inset(' + (box.offsetHeight - 49) + 'px ' + (87 - $('hClose').offsetWidth) + 'px 5px 5px round 10px)', full = 'inset(0px 0px 0px 0px round 14px)';
+      var from = { clipPath: small, opacity: 0.4, visibility: 'visible' }, to = { clipPath: full, opacity: 1, visibility: 'visible' };
+      heightMove = box.animate(open ? [from, to] : [to, from], { duration: open ? 340 : 200, easing: open ? 'cubic-bezier(.2, .9, .25, 1)' : 'ease-in' });
+    }
+    // Changes what is in the bar and lets the bar grow or shrink to fit.
+    function reshape(change) {
+      showSlider(false);
+      var bar = $('controls'), a = bar.getBoundingClientRect();
+      if (barMove) barMove.cancel();
+      barMove = null;
+      change();
+      if (calm || !bar.animate) return;
+      var b = bar.getBoundingClientRect();
+      barMove = bar.animate([{ width: a.width + 'px', height: a.height + 'px' }, { width: b.width + 'px', height: b.height + 'px' }], { duration: 340, easing: EASE });
+      Array.prototype.filter.call(bar.querySelectorAll('.key, #barText'), function (el) { return el.offsetWidth && el.id !== 'hBtn'; }).forEach(function (el, i) {
+        el.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(.6)', offset: 0.15 }, { opacity: 1, transform: 'none' }], { duration: 260 + i * 35, easing: 'ease-out' });
+      });
+    }
+    $('hBtn').onclick = function () { firstTouch(); showSlider(true); };
+    $('hClose').onclick = function () { showSlider(false); };
+    window.addEventListener('resize', function () { showSlider(false); });
+
     var sliding = null; // distance from the finger to the middle of the knob
     function slide(e) {
       var b = $('hTrack').getBoundingClientRect();
-      setHeight(Math.max(low, Math.min(limit, Math.round(H_MIN + (e.clientX - sliding - b.left) / b.width * (H_MAX - H_MIN)))));
+      return H_MAX - (e.clientY - sliding - b.top) / b.height * (H_MAX - H_MIN);
     }
+    function within(inches) { return Math.max(low, Math.min(limit, Math.round(inches))); }
     $('hTrack').addEventListener('pointerdown', function (e) {
       firstTouch(); $('hTrack').setPointerCapture(e.pointerId);
-      var k = $('hThumb').getBoundingClientRect(), off = e.clientX - (k.left + k.right) / 2;
-      sliding = Math.abs(off) < 20 ? off : 0; // taking hold of the knob does not move it
-      if (!sliding) slide(e);
+      var k = $('hThumb').getBoundingClientRect(), mid = (k.top + k.bottom) / 2, off = e.clientY - mid;
+      // taking hold of the knob does not move it; a tap on the scale goes to the nearest line
+      if (e.clientX > k.left - 8 && Math.abs(off) < 18) { sliding = off; return; }
+      sliding = 0;
+      setHeight(within(Math.round(slide(e) / 6) * 6));
+      k = $('hThumb').getBoundingClientRect(); sliding = e.clientY - (k.top + k.bottom) / 2;
     });
-    $('hTrack').addEventListener('pointermove', function (e) { if (sliding !== null) slide(e); });
+    $('hTrack').addEventListener('pointermove', function (e) { if (sliding !== null) setHeight(within(slide(e))); });
     ['pointerup', 'pointercancel'].forEach(function (n) { $('hTrack').addEventListener(n, function () { sliding = null; }); });
     $('hTrack').addEventListener('keydown', function (e) {
       var d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 12, PageDown: -12 }[e.key];
@@ -1079,7 +1123,7 @@ var TOUR = __TOUR_DATA__;
     function list() { return Object.keys(pointers).map(function (k) { return pointers[k]; }); }
     function startDrag(p) { drag = { x: p.x, y: p.y, yaw: view.yaw, pitch: view.pitch }; }
     cv.addEventListener('pointerdown', function (e) {
-      firstTouch(); cv.setPointerCapture(e.pointerId);
+      firstTouch(); showSlider(false); cv.setPointerCapture(e.pointerId);
       pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       var p = list();
       if (p.length === 1) { startDrag(p[0]); press(e); }
@@ -1116,6 +1160,7 @@ var TOUR = __TOUR_DATA__;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       var s = 0.08;
       if (e.code === 'KeyM') { setMeasuring(!measuring); return; }
+      if (e.key === 'Escape' && $('height').classList.contains('open')) { showSlider(false); return; }
       if (e.key === 'Escape' && measuring) { if (first) undo(); else setMeasuring(false); return; }
       if (KEYS[e.code]) { keys[e.code] = true; firstTouch(); wake(); return; }
       if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
@@ -1136,9 +1181,10 @@ var TOUR = __TOUR_DATA__;
     var COLOURS = { corner: '#12a150', midpoint: '#06b6d4', edge: '#e53935', surface: '#2563eb' };
     var NAMES = { corner: 'Corner', midpoint: 'Midpoint', edge: 'On edge', surface: 'On surface' };
     try { var saved = +localStorage.getItem('su360-round'); if ([0.0625, 0.125, 0.25, 0.5, 1].indexOf(saved) >= 0) round = saved; } catch (e) { /* not available for some local files */ }
-    $('round').value = String(round);
+    function showRound() { $('round').value = String(round); $('roundNow').textContent = $('round').selectedOptions[0].textContent; }
+    showRound();
     $('round').onchange = function () {
-      round = +$('round').value;
+      round = +$('round').value; showRound();
       try { localStorage.setItem('su360-round', round); } catch (e) { /* the choice then lasts until the page is closed */ }
       dims.forEach(write); draw();
     };
@@ -1192,18 +1238,17 @@ var TOUR = __TOUR_DATA__;
     }
     function status() {
       var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-      $('barText').textContent = first ? (touch ? 'Now tap the second point, or hold to magnify' : 'Now click the second point')
-        : (touch ? 'Tap the first point, or hold to magnify' : 'Click the first point');
+      $('barText').textContent = first ? (touch ? 'Tap 2nd point \u00B7 hold to magnify' : 'Click the second point')
+        : (touch ? 'Tap 1st point \u00B7 hold to magnify' : 'Click the first point');
       $('undo').disabled = !first && !dims.length;
       $('clear').disabled = !first && !dims.length;
     }
     function setMeasuring(on) {
       firstTouch();
       measuring = on; dropPress(); setFirst(null); over = null;
-      document.body.classList.toggle('measuring', on);
-      $('measure').classList.toggle('on', on);
       dims.forEach(function (m) { m.el.classList.remove('on'); });
-      status(); draw();
+      reshape(function () { document.body.classList.toggle('measuring', on); status(); });
+      draw();
     }
     var live = null; // the size being made
     function dropLive() { if (live) [live].concat(live.kin).forEach(function (m) { m.el.remove(); }); live = null; }
@@ -1613,8 +1658,6 @@ var TOUR = __TOUR_DATA__;
     $('title').textContent = T.title || 'Contractor tour';
     document.title = T.title || 'Contractor tour';
     $('menuBtn').onclick = function () { togglePanel($('panel').classList.contains('hidden')); };
-    $('zin').onclick = function () { firstTouch(); zoom(-8); };
-    $('zout').onclick = function () { firstTouch(); zoom(8); };
     $('fs').onclick = function () {
       var d = document, el = d.documentElement;
       if (!d.fullscreenElement && !d.webkitFullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);

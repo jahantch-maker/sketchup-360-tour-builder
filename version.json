@@ -1,6 +1,6 @@
 {
   "version": "0.7.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 79271,
-  "notes": "Contractor tour: height moved into the bottom bar, sizes drawn beside the line with text that stays centred and turns with it, and level and upright sizes added to slanted ones."
+  "size": 80568,
+  "notes": "Contractor tour: smaller bottom bar, measure settings and an upright height scale that open in place, sizes drawn beside the line with centred text, and level and upright sizes added to slanted ones."
 }
