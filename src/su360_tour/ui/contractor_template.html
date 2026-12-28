@@ -67,12 +67,52 @@
   #panel { z-index: 4; }
   #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #15191f; font-size: 15px; z-index: 5; }
   #lock { z-index: 6; }
+  #pano { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  #lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  #sizes { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+  .size { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 600; line-height: 1.15; text-align: center; color: #000; text-shadow: 0 0 3px rgba(255,255,255,.75), 0 0 6px rgba(255,255,255,.5); user-select: none; -webkit-user-select: none; }
+  .size i { font-style: normal; }
+  .size i.white { color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.75), 0 0 6px rgba(0,0,0,.5); }
+  .size small { display: block; font-size: .78em; font-weight: 500; }
+  .measuring .size.done { pointer-events: auto; cursor: pointer; }
+  .size button { display: none; position: absolute; left: 100%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 6px; border: 2px solid #fff; border-radius: 50%; background: #c62828; color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
+  .measuring .size.on { outline: 2px solid #ff6a00; outline-offset: 3px; border-radius: 3px; }
+  .measuring .size.on button { display: block; }
+  .measuring #arrows { display: none; }
+  .measuring #pano { cursor: crosshair; }
+  #measure.on { background: #ff6a00 !important; }
+  #measure svg { width: 22px; height: 22px; display: block; margin: auto; }
+  #bar { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 10px; display: none; z-index: 3; text-align: center; }
+  .measuring #bar { display: block; }
+  #barText { font-size: 13px; margin-bottom: 7px; min-height: 17px; }
+  #bar .row { display: flex; gap: 6px; justify-content: center; }
+  #bar button, #bar select { height: 36px; border: 1px solid rgba(255,255,255,.45); border-radius: 8px; background: rgba(0,0,0,.25); color: #fff; font-size: 13px; padding: 0 9px; cursor: pointer; font-family: inherit; }
+  #bar select option { color: #111; background: #fff; }
+  #bar button:disabled { opacity: .4; cursor: default; }
+  @media (max-width: 899px) { #bar { top: 72px; width: max-content; max-width: calc(100% - 24px); } }
+  #loupe { position: fixed; width: 132px; height: 132px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 3px 12px rgba(0,0,0,.5); display: none; pointer-events: none; z-index: 4; background: #ccc; }
+  #snapName { position: fixed; display: none; pointer-events: none; z-index: 4; padding: 3px 8px; border-radius: 10px; font-size: 12px; background: rgba(0,0,0,.72); transform: translate(-50%, 0); white-space: nowrap; }
   #err { z-index: 7; background: #15191f; }
 </style>
 </head>
 <body>
 <canvas id="pano"></canvas>
 <div id="arrows"></div>
+<canvas id="lines"></canvas>
+<div id="sizes"></div>
+<div id="bar" class="glass">
+  <div id="barText"></div>
+  <div class="row">
+    <select id="round" title="Round sizes to" aria-label="Round sizes to">
+      <option value="0.0625">1/16"</option><option value="0.125">1/8"</option><option value="0.25">1/4"</option><option value="0.5">1/2"</option><option value="1">1"</option>
+    </select>
+    <button id="undo">Undo</button>
+    <button id="clear">Delete all</button>
+    <button id="barClose">Done</button>
+  </div>
+</div>
+<canvas id="loupe" width="264" height="264"></canvas>
+<div id="snapName"></div>
 <div id="fade"></div>
 <div id="top" class="glass"><div class="t" id="title"></div><div class="r" id="roomName"></div></div>
 <button id="menuBtn" class="glass" title="Floor plan and rooms">&#9776;</button>
@@ -88,6 +128,7 @@
 <div id="controls" class="glass">
   <button id="zin" title="Zoom in">+</button>
   <button id="zout" title="Zoom out">&minus;</button>
+  <button id="measure" title="Measure (M)" aria-label="Measure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5Z M6 13l2 2 M9 10l3 3 M12 7l2 2 M15 4l2.6 2.6"/></svg></button>
   <button id="fs" title="Full screen">&#x26F6;</button>
 </div>
 <div id="hint" class="glass">Drag to look around &middot; Pinch or scroll to zoom<br>Joystick: move in the room &middot; Right slider: up or down<br>Arrows or &#9776;: go to another room</div>
@@ -256,7 +297,7 @@ var TOUR = __TOUR_DATA__;
 
     // ---------- materials ----------
     var aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-    var self = { onchange: function () {} };
+    var self = { onchange: function () {}, pictures: 0 };
     var mats = M.materials.map(function (m) {
       var out = { color: [m.c[0] / 255, m.c[1] / 255, m.c[2] / 255, m.a], tex: null, size: m.size || [1, 1] };
       if (m.img) {
@@ -269,7 +310,7 @@ var TOUR = __TOUR_DATA__;
           gl.generateMipmap(gl.TEXTURE_2D);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
           if (aniso) gl.texParameteri(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-          out.tex = t; m.img = null; self.onchange();
+          out.tex = t; m.img = null; self.pictures++; self.onchange();
         };
         im.src = m.img;
       }
@@ -378,8 +419,199 @@ var TOUR = __TOUR_DATA__;
     }
 
     // cam: { eye, right, up, fwd, th (tangent of half the vertical view angle) }
-    self.draw = function (cam) {
-      var w = cv.width, h = cv.height, asp = w / h, e = cam.eye, r = cam.right, u = cam.up, f = cam.fwd;
+    // ---------- finding what is under a finger ----------
+    // Triangles and edges are kept in small packs with a bounding box, so only
+    // a few of them have to be looked at. Made on first use.
+    function packs(d, count, make) {
+      var out = [];
+      for (var a = 0; a < count; a += 48) {
+        var k = make(a, Math.min(count, a + 48)), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (var i = k.from * k.size; i < k.to * k.size; i++) for (var c = 0; c < 3; c++) {
+          var v = k.pos[k.idx[i] * 3 + c];
+          if (v < lo[c]) lo[c] = v;
+          if (v > hi[c]) hi[c] = v;
+        }
+        k.lo = lo; k.hi = hi;
+        k.c = [0, 1, 2].map(function (c) { return (lo[c] + hi[c]) / 2; });
+        k.r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+        out.push(k);
+      }
+      return out;
+    }
+    function trianglePacks(n) {
+      var d = defs[n];
+      if (!d.tri) {
+        d.tri = [];
+        M.defs[n].p.forEach(function (p) {
+          var pos = f32(p.pos, p.n * 3), idx = new Uint32Array(bin, p.idx, p.count);
+          d.tri = d.tri.concat(packs(d, p.count / 3, function (a, b) { return { pos: pos, idx: idx, from: a, to: b, size: 3 }; }));
+        });
+      }
+      return d.tri;
+    }
+    function edgePacks(n) {
+      var d = defs[n], e = M.defs[n].e;
+      if (!d.lin) {
+        d.lin = [];
+        if (e) {
+          var pos = f32(e.pos, e.n * 3), idx = new Uint32Array(bin, e.idx, e.count);
+          d.lin = packs(d, e.count / 2, function (a, b) { return { pos: pos, idx: idx, from: a, to: b, size: 2 }; });
+        }
+      }
+      return d.lin;
+    }
+    function at(a, p, o) { // point number o of a list, moved to its place in the model
+      var x = p[o], y = p[o + 1], z = p[o + 2];
+      return [a[0] * x + a[4] * y + a[8] * z + a[12], a[1] * x + a[5] * y + a[9] * z + a[13], a[2] * x + a[6] * y + a[10] * z + a[14]];
+    }
+    function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+    // Every place that can be measured. Flat face-me pictures turn with the
+    // viewer, so they are left out. Made on first use.
+    var places = null;
+    function allPlaces() {
+      if (places) return places;
+      places = [];
+      M.instances.forEach(function (it, i) {
+        var d = defs[it[0]];
+        if (d.empty || it[2] >= 0) return;
+        var a = f32(M.matrices + i * 64, 16);
+        var X = [a[0], a[1], a[2]], Y = [a[4], a[5], a[6]], Z = [a[8], a[9], a[10]];
+        var yz = cross(Y, Z), zx = cross(Z, X), xy = cross(X, Y), det = dot(X, yz);
+        if (Math.abs(det) < 1e-12) return;
+        var scale = Math.max(Math.hypot(a[0], a[1], a[2]), Math.hypot(a[4], a[5], a[6]), Math.hypot(a[8], a[9], a[10]));
+        places.push({ n: it[0], a: a, scale: scale, c: at(a, d.center, 0), r: d.radius * scale, inv: [yz, zx, xy].map(function (v) { return [v[0] / det, v[1] / det, v[2] / det]; }) });
+      });
+      return places;
+    }
+
+    // First surface hit from o in direction d (length 1): { t, p, n } or null.
+    self.ray = function (o, d, most) {
+      var best = most || 1e9, hit = null;
+      allPlaces().forEach(function (pl) {
+        var w = sub(pl.c, o), along = dot(w, d);
+        if (along < -pl.r || along - pl.r > best || dot(w, w) - along * along > pl.r * pl.r * 1.0001 + 0.01) return;
+        var q = sub(o, [pl.a[12], pl.a[13], pl.a[14]]);
+        var lo = pl.inv.map(function (v) { return dot(v, q); }), ld = pl.inv.map(function (v) { return dot(v, d); });
+        trianglePacks(pl.n).forEach(function (k) {
+          var t0 = 0, t1 = best;
+          for (var c = 0; c < 3; c++) {
+            if (Math.abs(ld[c]) < 1e-12) { if (lo[c] < k.lo[c] - 0.001 || lo[c] > k.hi[c] + 0.001) return; continue; }
+            var u = (k.lo[c] - 0.001 - lo[c]) / ld[c], v = (k.hi[c] + 0.001 - lo[c]) / ld[c];
+            t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+            if (t0 > t1) return;
+          }
+          var P = k.pos, I = k.idx;
+          for (var i = k.from * 3; i < k.to * 3; i += 3) {
+            var A = I[i] * 3, B = I[i + 1] * 3, C = I[i + 2] * 3;
+            var e1x = P[B] - P[A], e1y = P[B + 1] - P[A + 1], e1z = P[B + 2] - P[A + 2], e2x = P[C] - P[A], e2y = P[C + 1] - P[A + 1], e2z = P[C + 2] - P[A + 2];
+            var hx = ld[1] * e2z - ld[2] * e2y, hy = ld[2] * e2x - ld[0] * e2z, hz = ld[0] * e2y - ld[1] * e2x, dt = e1x * hx + e1y * hy + e1z * hz;
+            if (dt === 0) continue;
+            var sx = lo[0] - P[A], sy = lo[1] - P[A + 1], sz = lo[2] - P[A + 2], uu = (sx * hx + sy * hy + sz * hz) / dt;
+            if (uu < -1e-6 || uu > 1.000001) continue;
+            var qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, vv = (ld[0] * qx + ld[1] * qy + ld[2] * qz) / dt;
+            if (vv < -1e-6 || uu + vv > 1.000001) continue;
+            var t = (e2x * qx + e2y * qy + e2z * qz) / dt;
+            if (t > 0.5 && t < best) { best = t; hit = [pl, k, i]; }
+          }
+        });
+      });
+      if (!hit) return null;
+      var a = hit[0].a, k = hit[1], p0 = at(a, k.pos, k.idx[hit[2]] * 3);
+      var n = cross(sub(at(a, k.pos, k.idx[hit[2] + 1] * 3), p0), sub(at(a, k.pos, k.idx[hit[2] + 2] * 3), p0)), l = Math.hypot(n[0], n[1], n[2]) || 1;
+      return { t: best, p: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], n: [n[0] / l, n[1] / l, n[2] / l] };
+    };
+    // True when nothing hides point p from o.
+    self.sees = function (o, p) {
+      var d = sub(p, o), l = Math.hypot(d[0], d[1], d[2]);
+      if (l < 1) return true;
+      return !self.ray(o, [d[0] / l, d[1] / l, d[2] / l], l - 0.25 - l * 0.002);
+    };
+
+    // The point to measure from near a spot on the screen: a corner, else a
+    // midpoint, else the closest spot on an edge, else the surface itself.
+    // x, y and reach are in pixels of a screen that is W by H.
+    self.snap = function (cam, W, H, x, y, reach) {
+      var e = cam.eye, unit = H / 2 / cam.th; // pixels per inch at one inch away
+      var dx = (x - W / 2) / unit, dy = (H / 2 - y) / unit, d = [0, 1, 2].map(function (k) { return cam.fwd[k] + cam.right[k] * dx + cam.up[k] * dy; });
+      var l = Math.hypot(d[0], d[1], d[2]), found = [];
+      d = [d[0] / l, d[1] / l, d[2] / l];
+      var hit = self.ray(e, d), wide = reach / unit, far = hit ? hit.t * 1.6 + 60 : 1e9;
+      function offer(kind, p, limit, bonus, dir) {
+        var v = sub(p, e), z = dot(v, cam.fwd);
+        if (z < 2) return;
+        var px = Math.hypot(dot(v, cam.right) / z * unit + W / 2 - x, H / 2 - dot(v, cam.up) / z * unit - y);
+        if (px <= limit) found.push({ kind: kind, p: p, score: px - bonus, dir: dir });
+      }
+      allPlaces().forEach(function (pl) {
+        function close(c, r) {
+          var w = sub(c, e), t = dot(w, d);
+          if (t < -r || t - r > far) return false;
+          var side = Math.sqrt(Math.max(0, dot(w, w) - t * t));
+          return side <= r + (t + r) * wide * 1.5;
+        }
+        if (!close(pl.c, pl.r)) return;
+        edgePacks(pl.n).forEach(function (k) {
+          if (!close(at(pl.a, k.c, 0), k.r * pl.scale)) return;
+          for (var i = k.from * 2; i < k.to * 2; i += 2) {
+            var a = at(pl.a, k.pos, k.idx[i] * 3), b = at(pl.a, k.pos, k.idx[i + 1] * 3), u = sub(b, a), len = dot(u, u);
+            if (len < 1e-8) continue;
+            // spot on the edge that is closest to the line of sight
+            var w = sub(a, e), ud = dot(u, d), den = len - ud * ud, s = den < 1e-9 * len ? 0 : (ud * dot(w, d) - dot(u, w)) / den;
+            s = Math.max(0, Math.min(1, s));
+            var q = [a[0] + u[0] * s, a[1] + u[1] * s, a[2] + u[2] * s], v = sub(q, e), t = dot(v, d);
+            if (t < 1 || Math.sqrt(Math.max(0, dot(v, v) - t * t)) > t * wide * 1.5) continue;
+            var root = Math.sqrt(len), dir = [u[0] / root, u[1] / root, u[2] / root];
+            offer('corner', a, reach, reach * 0.5, dir); offer('corner', b, reach, reach * 0.5, dir);
+            offer('midpoint', [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], reach * 0.8, reach * 0.35, dir);
+            offer('edge', q, reach * 0.55, 0, dir);
+          }
+        });
+      });
+      found.sort(function (a, b) { return a.score - b.score; });
+      var tried = [];
+      for (var i = 0; i < found.length && tried.length < 24; i++) {
+        var f = found[i];
+        if (tried.some(function (p) { return Math.abs(p[0] - f.p[0]) + Math.abs(p[1] - f.p[1]) + Math.abs(p[2] - f.p[2]) < 0.001; })) continue;
+        tried.push(f.p);
+        if (self.sees(e, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, n: hit && hit.n };
+      }
+      return hit && { kind: 'surface', p: hit.p, n: hit.n };
+    };
+
+    // Brightness of the picture without its black edges, from a small copy.
+    var small = null;
+    self.brightness = function (cam, asp) {
+      var h = 160, w = Math.max(40, Math.min(480, Math.round(h * asp)));
+      if (!small || small.w !== w) {
+        if (small) { gl.deleteFramebuffer(small.fb); gl.deleteRenderbuffer(small.c); gl.deleteRenderbuffer(small.z); }
+        small = { w: w, h: h, fb: gl.createFramebuffer(), c: gl.createRenderbuffer(), z: gl.createRenderbuffer(), px: new Uint8Array(w * h * 4) };
+        gl.bindFramebuffer(gl.FRAMEBUFFER, small.fb);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, small.c); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, small.c);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, small.z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, small.z);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, small.fb);
+      self.draw(cam, small);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, small.px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      var px = small.px;
+      function lin(v) { v /= 255; return v <= 0.04 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+      return function (u, v) { // u, v from 0 to 1, from the top left; result 0 (black) to 1 (white)
+        var cx = Math.round(u * w - 0.5), cy = Math.round((1 - v) * h - 0.5), sum = 0, n = 0;
+        for (var y = Math.max(0, cy - 1); y <= Math.min(h - 1, cy + 1); y++) for (var x = Math.max(0, cx - 1); x <= Math.min(w - 1, cx + 1); x++) {
+          var o = (y * w + x) * 4; n++;
+          sum += 0.2126 * lin(px[o]) + 0.7152 * lin(px[o + 1]) + 0.0722 * lin(px[o + 2]);
+        }
+        return n ? sum / n : 1;
+      };
+    };
+
+    // target: a smaller picture to draw into, without edges (else the screen)
+    self.draw = function (cam, target) {
+      var w = (target || cv).w || cv.width, h = (target || cv).h || cv.height, asp = w / h, e = cam.eye, r = cam.right, u = cam.up, f = cam.fwd;
       var near = 1.5, far = 40000, th = cam.th, tw = th * asp;
       function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
       var A = (far + near) / (near - far), B = 2 * far * near / (near - far);
@@ -437,6 +669,7 @@ var TOUR = __TOUR_DATA__;
       gl.disable(gl.BLEND);
       drawFaces(false);
       gl.enable(gl.BLEND); gl.depthMask(false);
+      if (target) { drawFaces(true); gl.bindVertexArray(null); return; }
       gl.useProgram(lines.p);
       gl.uniformMatrix4fv(lines.vp, false, vp); gl.uniform3fv(lines.eye, e);
       groups.forEach(function (g) {
@@ -726,6 +959,7 @@ var TOUR = __TOUR_DATA__;
       var cam = camera();
       scene.draw(cam);
       placeArrows(cam);
+      drawSizes(cam);
       updateCone();
     }
     scene.onchange = draw;
@@ -824,16 +1058,18 @@ var TOUR = __TOUR_DATA__;
       firstTouch(); cv.setPointerCapture(e.pointerId);
       pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       var p = list();
-      if (p.length === 1) startDrag(p[0]);
-      if (p.length === 2) { pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null; }
+      if (p.length === 1) { startDrag(p[0]); press(e); }
+      if (p.length === 2) { dropPress(); pinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), fov: view.fov }; drag = null; }
     });
     cv.addEventListener('pointermove', function (e) {
-      if (!pointers[e.pointerId]) return;
+      if (!pointers[e.pointerId]) { hover(e); return; }
       pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       var p = list();
       if (pinch && p.length >= 2) {
         view.fov = Math.max(30, Math.min(110, pinch.fov * pinch.d / Math.max(1, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)))); draw();
-      } else if (drag) {
+      } else if (held) {
+        look(e);
+      } else if (drag && !pressMoved(e)) {
         var k = view.fov / cv.clientHeight * Math.PI / 180;
         view.yaw = drag.yaw - (e.clientX - drag.x) * k;
         view.pitch = Math.max(-1.55, Math.min(1.55, drag.pitch + (e.clientY - drag.y) * k));
@@ -841,6 +1077,7 @@ var TOUR = __TOUR_DATA__;
       }
     });
     function up(e) {
+      if (e.type === 'pointerup') release(e); else dropPress();
       delete pointers[e.pointerId];
       var p = list();
       if (p.length < 2) pinch = null;
@@ -848,10 +1085,14 @@ var TOUR = __TOUR_DATA__;
       if (!p.length) drag = null;
     }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    cv.addEventListener('pointerleave', function () { if (!held) { over = null; draw(); } });
     cv.addEventListener('wheel', function (e) { e.preventDefault(); firstTouch(); zoom(e.deltaY > 0 ? 5 : -5); }, { passive: false });
     window.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       var s = 0.08;
+      if (e.code === 'KeyM') { setMeasuring(!measuring); return; }
+      if (e.key === 'Escape' && measuring) { if (first) undo(); else setMeasuring(false); return; }
       if (KEYS[e.code]) { keys[e.code] = true; firstTouch(); wake(); return; }
       if (e.key === 'ArrowLeft') view.yaw -= s; else if (e.key === 'ArrowRight') view.yaw += s;
       else if (e.key === 'ArrowUp') view.pitch = Math.min(1.55, view.pitch + s);
@@ -861,6 +1102,313 @@ var TOUR = __TOUR_DATA__;
       else return;
       firstTouch(); draw();
     });
+
+    // ---------- measuring ----------
+    // Quick tap or click: takes the point at once. Finger held still: a
+    // magnifier opens and the point follows the finger until it is lifted.
+    // Swiping still looks around.
+    var measuring = false, dims = [], first = null, over = null; // over: the point under the finger or mouse
+    var pressed = null, held = false, round = 0.125, lastCam = null;
+    var COLOURS = { corner: '#12a150', midpoint: '#06b6d4', edge: '#e53935', surface: '#2563eb' };
+    var NAMES = { corner: 'Corner', midpoint: 'Midpoint', edge: 'On edge', surface: 'On surface' };
+    try { var saved = +localStorage.getItem('su360-round'); if ([0.0625, 0.125, 0.25, 0.5, 1].indexOf(saved) >= 0) round = saved; } catch (e) { /* not available for some local files */ }
+    $('round').value = String(round);
+    $('round').onchange = function () {
+      round = +$('round').value;
+      try { localStorage.setItem('su360-round', round); } catch (e) { /* the choice then lasts until the page is closed */ }
+      dims.forEach(write); draw();
+    };
+
+    // 124.52 inches -> 10'-4 1/2"
+    function sizeText(inches) {
+      var n = Math.round(inches / round), per = Math.round(1 / round), whole = Math.floor(n / per), top = n % per, low = per;
+      while (top && top % 2 === 0) { top /= 2; low /= 2; }
+      var ft = Math.floor(whole / 12), rest = whole % 12, frac = top ? top + '/' + low : '';
+      var inch = frac ? (rest || ft ? rest + ' ' : '') + frac : String(rest);
+      return (ft ? ft + "'-" : '') + inch + '"';
+    }
+    function minus(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+    function times(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function newDim(a, b) {
+      var el = document.createElement('div'), m = { a: a, b: b, el: el, parts: null, white: false };
+      el.className = 'size';
+      $('sizes').appendChild(el);
+      write(m);
+      return m;
+    }
+    function write(m) {
+      var v = minus(m.b, m.a), flat = Math.hypot(v[0], v[1]), up = Math.abs(v[2]);
+      // every character stands alone, because each can be black or white
+      function letters(t) { return t.split('').map(function (c) { return '<i>' + esc(c) + '</i>'; }).join(''); }
+      var h = '<span>' + letters(sizeText(Math.hypot(flat, up))) + '</span>';
+      if (flat > 0.5 && up > 0.5) h += '<small>' + letters('across ' + sizeText(flat) + ' \u00B7 up ' + sizeText(up)) + '</small>';
+      m.el.innerHTML = h + '<button title="Delete this size" aria-label="Delete this size">&#10005;</button>';
+      m.el.querySelector('button').onclick = function (e) { e.stopPropagation(); remove(m); };
+      m.w = 0;
+    }
+    function remove(m) { m.el.remove(); dims = dims.filter(function (x) { return x !== m; }); status(); draw(); }
+    function status() {
+      var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+      $('barText').textContent = first ? (touch ? 'Now tap the second point, or hold to magnify' : 'Now click the second point')
+        : (touch ? 'Tap the first point, or hold to magnify' : 'Click the first point');
+      $('undo').disabled = !first && !dims.length;
+      $('clear').disabled = !first && !dims.length;
+    }
+    function setMeasuring(on) {
+      firstTouch();
+      measuring = on; dropPress(); setFirst(null); over = null;
+      document.body.classList.toggle('measuring', on);
+      $('measure').classList.toggle('on', on);
+      dims.forEach(function (m) { m.el.classList.remove('on'); });
+      status(); draw();
+    }
+    var live = null; // the size being made
+    function setFirst(s) { first = s; if (live) { live.el.remove(); live = null; } }
+    function undo() { if (first) { setFirst(null); status(); draw(); } else if (dims.length) remove(dims[dims.length - 1]); }
+    $('measure').onclick = function () { setMeasuring(!measuring); };
+    $('barClose').onclick = function () { setMeasuring(false); };
+    $('undo').onclick = undo;
+    $('clear').onclick = function () { setFirst(null); dims.slice().forEach(remove); status(); draw(); };
+
+    // Keeps the line straight: if the second point is on a surface or an edge
+    // and almost square to the first one, it moves to the exactly square spot.
+    function straighten(s, x, y, reach) {
+      if (!first || (s.kind !== 'surface' && s.kind !== 'edge')) return s;
+      var dirs = [[0, 0, 1], [1, 0, 0], [0, 1, 0]], n = first.n, A = first.p, best = null;
+      if (n) { dirs.push(n); if (Math.hypot(n[0], n[1]) > 0.05) { var l = Math.hypot(n[0], n[1]); dirs.push([n[1] / l, -n[0] / l, 0]); } }
+      dirs.forEach(function (d) {
+        var w = minus(s.p, A), t, B;
+        if (s.kind === 'edge') { // where the edge passes the square line
+          var c = times(s.dir, d), den = 1 - c * c;
+          if (den < 1e-6) return;
+          var k = (c * times(w, d) - times(w, s.dir)) / den;
+          B = [0, 1, 2].map(function (i) { return s.p[i] + s.dir[i] * k; });
+          t = times(minus(B, A), d);
+          if (Math.hypot.apply(null, minus(B, [0, 1, 2].map(function (i) { return A[i] + d[i] * t; }))) > 0.05) return;
+        } else {
+          var dn = times(d, s.n);
+          if (Math.abs(dn) > 0.1) t = times(w, s.n) / dn;
+          else { t = times(w, d); if (Math.abs(times(w, s.n)) > 0.05) return; }
+          B = [0, 1, 2].map(function (i) { return A[i] + d[i] * t; });
+        }
+        if (Math.abs(t) < 0.5) return;
+        var q = project(lastCam, B);
+        if (!q) return;
+        var px = Math.hypot(q[0] - x, q[1] - y);
+        if (px <= reach && (!best || px < best.px) && scene.sees(eye, B)) best = { px: px, p: B };
+      });
+      return best ? { kind: s.kind, p: best.p, n: s.n, dir: s.dir, straight: true } : s;
+    }
+    function find(x, y, touch) {
+      var reach = touch ? 26 : 14;
+      lastCam = camera();
+      var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, reach);
+      return s && straighten(s, x, y, reach * 0.6);
+    }
+    function take(s) {
+      over = null;
+      if (s && !first) setFirst(s);
+      else if (s && Math.hypot.apply(null, minus(s.p, first.p)) > 0.03) {
+        var m = newDim(first.p, s.p);
+        m.el.classList.add('done');
+        m.el.onclick = function () { var on = m.el.classList.contains('on'); dims.forEach(function (d) { d.el.classList.remove('on'); }); m.el.classList.toggle('on', !on); };
+        dims.push(m); setFirst(null);
+      }
+      status(); draw();
+    }
+
+    var aim = null, aiming = false; // the newest finger or mouse position, looked up once per frame
+    function look(e) {
+      aim = [e.clientX, e.clientY, e.pointerType !== 'mouse'];
+      if (aiming) return;
+      aiming = true;
+      requestAnimationFrame(function () { aiming = false; if (aim && measuring) { over = find(aim[0], aim[1], aim[2]); draw(); } aim = null; });
+    }
+    function hover(e) { if (measuring && e.pointerType === 'mouse' && !moving) look(e); }
+    function press(e) {
+      if (!measuring || moving) return;
+      dims.forEach(function (m) { m.el.classList.remove('on'); });
+      var at = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
+      pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+      if (pressed.touch) pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, 260);
+    }
+    function dropPress() {
+      if (pressed) clearTimeout(pressed.timer);
+      if (held) { over = null; draw(); }
+      pressed = null; held = false; aim = null;
+    }
+    // True while the finger belongs to measuring and not to looking around.
+    function pressMoved(e) {
+      if (!pressed) return false;
+      if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < (pressed.touch ? 9 : 4)) return true;
+      dropPress(); over = null; startDrag({ x: e.clientX, y: e.clientY });
+      return true;
+    }
+    function release(e) {
+      if (!pressed) return;
+      var s = held && over ? over : find(e.clientX, e.clientY, pressed.touch); // held: exactly what the magnifier showed
+      dropPress();
+      take(s);
+    }
+
+    // ---------- drawing sizes ----------
+    function toCam(c, p) { var v = minus(p, c.eye); return [times(v, c.right), times(v, c.up), times(v, c.fwd)]; }
+    function flat(c, q) { var k = cv.clientHeight / 2 / c.th / q[2]; return [cv.clientWidth / 2 + q[0] * k, cv.clientHeight / 2 - q[1] * k]; }
+    function project(c, p) { var q = toCam(c, p); return q[2] < 2 ? null : flat(c, q); }
+
+    // Which parts of a line can be seen depends on where the visitor stands;
+    // white or black depends on the picture behind it. Both are renewed a few
+    // times a second at most.
+    var STEPS = 12, light = null, probing = false, probedAt = 0;
+    function parts(m) {
+      if (m.parts && m.from && Math.hypot.apply(null, minus(m.from, eye)) < 1) return;
+      m.from = eye.slice(); m.parts = [];
+      for (var i = 0; i <= STEPS; i++) {
+        var t = i / STEPS;
+        m.parts.push(scene.sees(eye, [0, 1, 2].map(function (k) { return m.a[k] + (m.b[k] - m.a[k]) * t; })));
+      }
+    }
+    function probe() {
+      if (probing) return;
+      probing = true;
+      setTimeout(function () {
+        probing = false; probedAt = performance.now();
+        if (!dims.length && !live) return;
+        var cam = camera();
+        light = scene.brightness(cam, cv.clientWidth / cv.clientHeight);
+        light.key = viewKey(cam);
+        draw();
+      }, Math.max(0, 160 - (performance.now() - probedAt)));
+    }
+    function viewKey(c) { return c.eye.concat(c.fwd, c.th, cv.clientWidth, cv.clientHeight, dims.length, live ? live.b : 0, scene.pictures).join(); }
+    // Black on light, white on dark. A line or text gets one colour for its
+    // average background (the small gap avoids flicker). Only parts that would
+    // be hard to read in that colour get the other one.
+    function tones(spots, was) {
+      if (!light) return { white: was, each: spots.map(function () { return was; }) };
+      var l = spots.map(function (p) { return light(p[0] / cv.clientWidth, p[1] / cv.clientHeight); });
+      var white = l.reduce(function (a, b) { return a + b; }, 0) / l.length < (was ? 0.2 : 0.16);
+      return { white: white, each: l.map(function (v) { return v < (white ? 0.3 : 0.11); }) };
+    }
+    function drawOne(g, c, m, W, H) {
+      var a = toCam(c, m.a), b = toCam(c, m.b), NEAR = 2, t0 = 0, t1 = 1;
+      if (a[2] < NEAR && b[2] < NEAR) { m.el.style.display = 'none'; return; }
+      if (a[2] < NEAR) t0 = (NEAR - a[2]) / (b[2] - a[2]); else if (b[2] < NEAR) t1 = (NEAR - a[2]) / (b[2] - a[2]);
+      parts(m);
+      var ends = m.parts[0] || m.parts[STEPS], any = m.parts.indexOf(true) >= 0;
+      if (!any && !m.live) { m.el.style.display = 'none'; return; }
+      function spot(t) { return flat(c, [0, 1, 2].map(function (k) { return a[k] + (b[k] - a[k]) * t; })); }
+      // small pieces, each black or white for what is behind it
+      var PIECES = 24, last = spot(t0), dist, mid, run = [], best = [];
+      var middles = [];
+      for (var j = 0; j < PIECES; j++) middles.push(spot(t0 + (t1 - t0) * (j + 0.5) / PIECES));
+      var tone = tones(middles, m.lineWhite);
+      m.lineWhite = tone.white; tone = tone.each;
+      var style = '', begin = last;
+      function stroke(end) {
+        if (!style) return;
+        var hidden = style.length > 4;
+        g.globalAlpha = hidden ? 0.4 : 1;
+        g.setLineDash(hidden ? [4, 4] : []);
+        g.strokeStyle = style.slice(0, 4);
+        g.beginPath(); g.moveTo(begin[0], begin[1]); g.lineTo(end[0], end[1]); g.stroke();
+      }
+      for (var i = 0; i < PIECES; i++) {
+        var t = t0 + (t1 - t0) * (i + 1) / PIECES, next = spot(t), h = t0 + (t1 - t0) * (i + 0.5) / PIECES, seen = m.parts[Math.round(h * STEPS)];
+        var x = (last[0] + next[0]) / 2, y = (last[1] + next[1]) / 2, inside = x > 0 && y > 0 && x < W && y < H;
+        // equal neighbours are drawn as one stroke, so no joints show
+        var look = !(seen || ends || m.live) ? '' : (tone[i] ? '#fff' : '#000') + (seen || m.live ? '' : '-');
+        if (look !== style) { stroke(last); style = look; begin = last; }
+        if (i === PIECES - 1) stroke(next);
+        if (inside && (seen || m.live)) { run.push(i); if (run.length > best.length) best = run.slice(); } else run = [];
+        last = next;
+      }
+      g.setLineDash([]);
+      [[t0 === 0, a, m.parts[0], 0], [t1 === 1, b, m.parts[STEPS], PIECES - 1]].forEach(function (d) {
+        if (!d[0] || !(d[2] || m.live)) return;
+        var q = flat(c, d[1]);
+        g.globalAlpha = 1; g.fillStyle = tone[d[3]] ? '#fff' : '#000';
+        g.beginPath(); g.arc(q[0], q[1], 4, 0, 7); g.fill();
+      });
+      g.globalAlpha = 1;
+      if (!best.length) { m.el.style.display = 'none'; return; }
+      // text beside the middle of the part that can be seen
+      var tm = t0 + (t1 - t0) * (best[0] + best[best.length - 1] + 1) / 2 / PIECES;
+      mid = spot(tm); dist = a[2] + (b[2] - a[2]) * tm;
+      var p = spot(Math.max(t0, tm - 0.02)), q = spot(Math.min(t1, tm + 0.02)), vx = q[0] - p[0], vy = q[1] - p[1], l = Math.hypot(vx, vy) || 1;
+      var nx = -vy / l, ny = vx / l;
+      if (ny > 0.25 || (Math.abs(ny) <= 0.25 && nx < 0)) { nx = -nx; ny = -ny; } // above the line, or to its right
+      var font = Math.max(12, Math.min(15, 16 - dist / 100)).toFixed(1);
+      m.el.style.display = '';
+      if (m.font !== font) { m.el.style.fontSize = font + 'px'; m.font = font; m.w = 0; }
+      if (!m.w) {
+        m.w = m.el.offsetWidth; m.h = m.el.offsetHeight;
+        m.letters = Array.prototype.map.call(m.el.querySelectorAll('i'), function (el) {
+          return { el: el, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
+        });
+      }
+      var off = Math.abs(nx) * m.w / 2 + Math.abs(ny) * m.h / 2 + 7;
+      var cx = Math.max(m.w / 2 + 4, Math.min(W - m.w / 2 - 4, mid[0] + nx * off)), cy = Math.max(m.h / 2 + 4, Math.min(H - m.h / 2 - 4, mid[1] + ny * off));
+      m.el.style.transform = 'translate(' + (cx - m.w / 2).toFixed(1) + 'px,' + (cy - m.h / 2).toFixed(1) + 'px)';
+      var ink = tones(m.letters.map(function (t) { return [cx - m.w / 2 + t.x, cy - m.h / 2 + t.y]; }), m.white);
+      m.white = ink.white;
+      m.letters.forEach(function (t, k) { if (t.white !== ink.each[k]) { t.white = ink.each[k]; t.el.className = t.white ? 'white' : ''; } });
+    }
+    function drawSizes(c) {
+      var lc = $('lines'), W = cv.clientWidth, H = cv.clientHeight, k = Math.min(window.devicePixelRatio || 1, 2);
+      if (lc.width !== Math.round(W * k) || lc.height !== Math.round(H * k)) { lc.width = Math.round(W * k); lc.height = Math.round(H * k); }
+      var g = lc.getContext('2d');
+      g.setTransform(k, 0, 0, k, 0, 0);
+      g.clearRect(0, 0, W, H);
+      g.lineWidth = 1.6; g.lineCap = 'butt';
+      if (measuring && first && over) {
+        if (!live) { live = newDim(first.p, over.p); live.live = true; }
+        if (live.b !== over.p) { live.b = over.p; live.parts = null; write(live); }
+      } else if (live) { live.el.remove(); live = null; }
+      dims.forEach(function (m) { drawOne(g, c, m, W, H); });
+      if (live) drawOne(g, c, live, W, H);
+      if ((dims.length || live) && (!light || light.key !== viewKey(c))) probe();
+      if (measuring) {
+        if (first) marker(g, project(c, first.p), first.kind);
+        if (over) marker(g, project(c, over.p), over.kind);
+      }
+      magnify(c);
+    }
+    function marker(g, q, kind) {
+      if (!q) return;
+      g.fillStyle = COLOURS[kind]; g.strokeStyle = '#fff'; g.lineWidth = 2;
+      g.beginPath();
+      if (kind === 'edge') g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === 'surface') { g.moveTo(q[0], q[1] - 7); g.lineTo(q[0] + 7, q[1]); g.lineTo(q[0], q[1] + 7); g.lineTo(q[0] - 7, q[1]); g.closePath(); } else g.arc(q[0], q[1], 6, 0, 7);
+      g.fill(); g.stroke();
+      g.lineWidth = 1.6;
+    }
+    // Round magnifier above the finger, and the name of the point.
+    function magnify(c) {
+      var L = $('loupe'), N = $('snapName'), q = over && measuring ? project(c, over.p) : null, W = cv.clientWidth, H = cv.clientHeight;
+      L.style.display = held && q ? 'block' : 'none';
+      N.style.display = q ? 'block' : 'none';
+      if (!q) return;
+      N.textContent = NAMES[over.kind] + (over.straight ? ', straight' : '');
+      if (!held) {
+        N.style.left = Math.max(60, Math.min(W - 60, q[0])) + 'px'; N.style.top = Math.min(H - 30, q[1] + 14) + 'px';
+        return;
+      }
+      var top = q[1] - 190 > 4 ? q[1] - 190 : q[1] + 70, left = Math.max(4, Math.min(W - 136, q[0] - 66));
+      L.style.left = left + 'px'; L.style.top = top + 'px';
+      N.style.left = left + 66 + 'px'; N.style.top = top + 140 + 'px';
+      var g = L.getContext('2d'), Z = 2.5, half = 66 / Z, k = cv.width / W;
+      g.setTransform(2, 0, 0, 2, 0, 0);
+      g.fillStyle = '#ccc'; g.fillRect(0, 0, 132, 132);
+      g.save();
+      g.beginPath(); g.arc(66, 66, 66, 0, 7); g.clip();
+      // only the part inside the picture can be copied
+      var x0 = Math.max(0, q[0] - half), y0 = Math.max(0, q[1] - half), x1 = Math.min(W, q[0] + half), y1 = Math.min(H, q[1] + half);
+      if (x1 > x0 && y1 > y0) g.drawImage(cv, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, (x0 - q[0] + half) * Z, (y0 - q[1] + half) * Z, (x1 - x0) * Z, (y1 - y0) * Z);
+      g.restore();
+      g.lineWidth = 3; g.strokeStyle = '#fff'; cross2(g); g.lineWidth = 1.4; g.strokeStyle = COLOURS[over.kind]; cross2(g);
+      marker(g, [66, 66], over.kind);
+    }
+    function cross2(g) { g.beginPath(); g.moveTo(66, 30); g.lineTo(66, 56); g.moveTo(66, 76); g.lineTo(66, 102); g.moveTo(30, 66); g.lineTo(56, 66); g.moveTo(76, 66); g.lineTo(102, 66); g.stroke(); }
 
     // ---------- joystick: moving inside the room ----------
     var KEYS = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, SPEED = 50; // inches per second
