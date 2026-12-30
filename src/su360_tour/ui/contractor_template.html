@@ -47,8 +47,10 @@
   .key select option { color: #111; background: #fff; }
   .key:focus-within { outline: 2px solid rgba(255,255,255,.7); outline-offset: -2px; }
   .key:focus:not(:focus-visible), .key.pick:focus-within { outline: 0; }
-  #measure svg, #fs svg, #wall svg { width: 23px; height: 23px; margin: auto; }
+  #measure svg, #fs svg, #wall svg, #drawn svg { width: 23px; height: 23px; margin: auto; }
   #measure.on, #wall.on { background: #e02b2b; }
+  #drawn:not(.lit) { opacity: .5; }
+  #drawn.lit { background: rgba(255, 255, 255, .24); }
   /* the tools of the measure button: a red bubble that points to it */
   .tools { position: fixed; right: 12px; bottom: 77px; z-index: 3; padding: 6px; border-radius: 14px; visibility: hidden; background: rgba(122, 22, 26, .84); border: 1px solid rgba(255, 150, 145, .55); box-shadow: 0 3px 12px rgba(0,0,0,.35); }
   .tools.open { visibility: visible; }
@@ -159,6 +161,7 @@
     <button id="hBtn" class="key" title="Camera height" aria-expanded="false" aria-controls="height"><small>Height</small><span class="now"></span></button>
     <button id="measure" class="key" title="Measure (M)" aria-label="Measure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2.5 16.5 16.5 2.5 21.5 7.5 7.5 21.5Z M6 13l2 2 M9 10l3 3 M12 7l2 2 M15 4l2.6 2.6"/></svg></button>
     <button id="wall" class="key" title="Wall elevation (E)" aria-label="Wall elevation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h18v14H3Z M6.5 19v-8.5h4V19 M14 9.5h4v4h-4Z"/></svg></button>
+    <button id="drawn" class="key" style="display:none" title="Show or hide the dimensions of the drawing" aria-label="Dimensions of the drawing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14 M20 5v14 M4 14h16 M7 11l-3 3 3 3 M17 11l3 3-3 3"/><path d="M9.5 8h5" stroke-width="2.4"/></svg></button>
     <button id="fs" class="key" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5"/></svg></button>
   </div>
 </div>
@@ -445,6 +448,10 @@ var TOUR = __TOUR_DATA__;
         var inherit = p.m < 0;
         return { mat: inherit ? (g.m < 0 ? plain : mats[g.m]) : mats[p.m], inherit: inherit, hasUv: !!p.uv, count: p.count, vao: vao(g, p.pos, p.nrm, p.uv, p.idx) };
       });
+      // Lines are what makes a small thing recognisable (a switchboard is only a
+      // pale plate without them), so they stay down to a very small size in
+      // pixels. Only things with thousands of lines lose them earlier.
+      g.fine = g.d.edges ? Math.min(14, g.d.edges.count / 2 / 600) : 0;
       g.edges = g.d.edges && { count: g.d.edges.count, vao: vao(g, g.d.edges.pos, null, null, g.d.edges.idx) };
       return g;
     });
@@ -1079,7 +1086,7 @@ var TOUR = __TOUR_DATA__;
           if (z < -R || x > z * tw + R * lx || y > z * th + R * ly) return;
           var size = R / Math.max(z, 1) * px; // about half its size in pixels
           if (size < 1) return;
-          if (size < 14) small.push(it); else put(it);
+          if (size < g.fine) small.push(it); else put(it);
         });
         g.big = n;
         small.forEach(put);
@@ -1664,7 +1671,7 @@ var TOUR = __TOUR_DATA__;
     $('round').onchange = function () {
       round = +$('round').value; showRound();
       try { localStorage.setItem('su360-round', round); } catch (e) { /* the choice then lasts until the page is closed */ }
-      dims.forEach(write); draw();
+      dims.concat(fixed).forEach(write); draw();
     };
 
     // 124.52 inches -> 10'-4 1/2"
@@ -1675,6 +1682,19 @@ var TOUR = __TOUR_DATA__;
       var inch = frac ? (rest || ft ? rest + ' ' : '') + frac : String(rest);
       return (ft ? ft + "'-" : '') + inch + '"';
     }
+    // Dimensions drawn in SketchUp, at exactly the same place: a and b are the
+    // ends of the drawn line, from the two measured points.
+    var fixed = (T.model.dims || []).map(function (d) {
+      var el = document.createElement('div');
+      el.className = 'size';
+      $('sizes').appendChild(el);
+      return { fixed: true, a: d.p, b: d.q, of: [d.a, d.b], text: d.t, inner: Math.max(Math.hypot.apply(null, minus(d.a, d.p)), Math.hypot.apply(null, minus(d.b, d.q))) > 0.5 ? d.a : undefined, el: el, parts: null, white: false, kin: [] };
+    }), fixedOn = fixed.length > 0;
+    fixed.forEach(write);
+    $('drawn').style.display = fixedOn ? '' : 'none';
+    $('drawn').onclick = function () { fixedOn = !fixedOn; fixedStatus(); draw(); };
+    function fixedStatus() { $('drawn').classList.toggle('lit', fixedOn); $('drawn').setAttribute('aria-pressed', fixedOn); }
+    fixedStatus();
     function minus(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
     function times(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
     // away: the size is drawn on the other side of its line than this point
@@ -1741,6 +1761,11 @@ var TOUR = __TOUR_DATA__;
       var v = minus(m.b, m.a), flat = Math.hypot(v[0], v[1]), up = Math.abs(v[2]);
       // every character stands alone, because each can be black or white
       function letters(t) { return t.split('').map(function (c) { return '<i>' + esc(c) + '</i>'; }).join(''); }
+      if (m.fixed) {
+        var own = sizeText(Math.hypot(flat, up));
+        m.el.innerHTML = '<span>' + letters(m.text ? m.text.split('<>').join(own) : own) + '</span>'; m.w = 0;
+        return;
+      }
       var h = '<span>' + letters(sizeText(Math.hypot(flat, up))) + '</span>';
       if (flat > 0.5 && up > 0.5 && !m.away) h += // too close to straight for sizes of its own
         '<small>' + letters('across ' + sizeText(flat) + ' \u00B7 up ' + sizeText(up)) + '</small>';
@@ -1780,7 +1805,7 @@ var TOUR = __TOUR_DATA__;
     function sizeAt(x, y, touch) {
       var best = null, d = touch ? 24 : 12;
       drawn.forEach(function (m) {
-        if (!m.spots || m.live) return;
+        if (!m.spots || m.live || m.fixed) return;
         var a = m.spots[0], b = m.spots[1], vx = b[0] - a[0], vy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1)));
         var far = Math.min(Math.hypot(a[0] + vx * t - x, a[1] + vy * t - y), Math.max(0, Math.hypot(m.spots[2][0] - x, m.spots[2][1] - y) - 10));
         if (far < d) { d = far; best = m; }
@@ -1938,10 +1963,14 @@ var TOUR = __TOUR_DATA__;
     // Which parts of a line can be seen depends on where the visitor stands;
     // white or black depends on the picture behind it. Both are renewed a few
     // times a second at most.
+    var checkUntil = 0; // finding out which parts can be seen takes time: with many dimensions it is spread over several pictures
     var STEPS = 12, light = null, probing = false, probedAt = 0;
     function parts(m) {
       var view = elev; // in a flat view moving the drawing hides nothing
       if (m.parts && m.view === view && m.hidden === scene.hidden && (view || Math.hypot.apply(null, minus(m.from, eye)) < 1)) return;
+      if (m.fixed) {
+        if (performance.now() > checkUntil) { if (m.view !== view || m.hidden !== scene.hidden) m.parts = null; draw(); return; } // the next picture goes on with it
+      }
       m.from = eye.slice(); m.view = view; m.hidden = scene.hidden; m.parts = [];
       for (var i = 0; i <= STEPS; i++) {
         var t = i / STEPS;
@@ -1953,14 +1982,14 @@ var TOUR = __TOUR_DATA__;
       probing = true;
       setTimeout(function () {
         probing = false; probedAt = performance.now();
-        if (!dims.length && !live && !elev) return;
+        if (!dims.length && !live && !elev && !fixedOn) return;
         var cam = camera();
         light = scene.brightness(cam, cv.clientWidth / cv.clientHeight);
         light.key = viewKey(cam);
         draw();
       }, Math.max(0, 160 - (performance.now() - probedAt)));
     }
-    function viewKey(c) { return c.eye.concat(c.fwd, c.th, cv.clientWidth, cv.clientHeight, dims.length, live ? live.b : 0, elev ? elev.shown + '' + wallLook.pillars + elev.cut : 0, scene.pictures).join(); }
+    function viewKey(c) { return c.eye.concat(c.fwd, c.th, cv.clientWidth, cv.clientHeight, dims.length, fixedOn, live ? live.b : 0, elev ? elev.shown + '' + wallLook.pillars + elev.cut : 0, scene.pictures).join(); }
     // Black on light, white on dark. A line or text gets one colour for its
     // average background (the small gap avoids flicker). Only parts that would
     // be hard to read in that colour get the other one.
@@ -2024,10 +2053,11 @@ var TOUR = __TOUR_DATA__;
     function inDrawing(m) {
       var w = elev, key = w && drawingKey(w);
       if (!w || m.live || m.on === key) return true;
+      if (m.fixed && !elev.sizes) return false;
       var t = m.fits;
       if (t && t.key === key && t.hidden === scene.hidden && t.cut === w.cut) return t.ok;
       var v = minus(m.b, m.a), l = Math.hypot.apply(null, v), base = times(w.at, w.n), da = times(m.a, w.n) - base, db = times(m.b, w.n) - base;
-      var ok = Math.abs(times(v, w.n)) < Math.max(0.3, l * 0.01) && Math.max(da, db) < w.cut + 0.1 && Math.min(da, db) > -1 && !offWall({ p: m.a }) && !offWall({ p: m.b }) && scene.solidAt(m.a) && scene.solidAt(m.b);
+      var ok = Math.abs(times(v, w.n)) < Math.max(0.3, l * 0.01) && Math.max(da, db) < w.cut + 0.1 && Math.min(da, db) > -1 && (!m.fixed || w.plan || Math.max(da, db) < 24) && !offWall({ p: m.a }) && !offWall({ p: m.b }) && (m.fixed || (scene.solidAt(m.a) && scene.solidAt(m.b)));
       m.fits = { key: key, hidden: scene.hidden, cut: w.cut, ok: ok };
       return ok;
     }
@@ -2060,7 +2090,7 @@ var TOUR = __TOUR_DATA__;
     // everywhere, so the rows do not change while the visitor looks around.
     function roomRows(list) {
       var done = [];
-      list.map(function (m) { var v = minus(m.b, m.a), l = Math.hypot.apply(null, v); return { m: m, l: l, d: v.map(function (x) { return x / l; }) }; })
+      list.filter(function (m) { return !m.fixed; }).map(function (m) { var v = minus(m.b, m.a), l = Math.hypot.apply(null, v); return { m: m, l: l, d: v.map(function (x) { return x / l; }) }; })
         .sort(function (a, b) { return a.l - b.l; }).forEach(function (o) {
           var used = {};
           done.forEach(function (p) {
@@ -2076,9 +2106,9 @@ var TOUR = __TOUR_DATA__;
         });
     }
     // Pixels between a line and its size on a drawing. past: the thickness of the cut wall between them.
-    function besideFlat(m, level) { return BESIDE + (level || 0) * STEP + (m.past || 0) / elev.scale; }
+    function besideFlat(m, level) { return m.fixed ? 0 : BESIDE + (level || 0) * STEP + (m.past || 0) / elev.scale; }
     // No room for the text of an automatic size l pixels long.
-    function tight(m, l) { return m.sure && l < (m.row && m.always ? m.w + 3 : m.w * 0.8); }
+    function tight(m, l) { return m.fixed ? l < m.w * 0.5 : m.sure && l < (m.row && m.always ? m.w + 3 : m.w * 0.8); }
     // On an elevation the lines and texts themselves are compared.
     function flatRows(c, list) {
       var groups = {}, order = [], lines = [], texts = [];
@@ -2089,6 +2119,12 @@ var TOUR = __TOUR_DATA__;
         }
         var p = project(c, m.a), q = project(c, m.b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, v = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], s = side(c, m, p, v[0], v[1]);
         textSize(m, '13.5');
+        if (m.fixed) { // stays where it was drawn; the others make room for it
+          var f = shapes({ m: m, p: p, q: q, l: l, v: v, n: [-v[1] * s, v[0] * s] }, 0);
+          if (f.line) lines.push(f.line);
+          if (f.text) texts.push(f.text);
+          return;
+        }
         var o = { m: m, p: p, q: q, l: l, v: v, n: [-v[1] * s, v[0] * s] }, key = m.row || 'own' + i;
         if (!groups[key]) { groups[key] = { all: [], l: 0, first: m.first || 0 }; order.push(groups[key]); }
         groups[key].all.push(o); groups[key].slant = Math.min(Math.abs(v[0]), Math.abs(v[1])) > 0.05; groups[key].l = Math.max(groups[key].l, l);
@@ -2142,12 +2178,13 @@ var TOUR = __TOUR_DATA__;
       if (a[2] < NEAR) t0 = (NEAR - a[2]) / (b[2] - a[2]); else if (b[2] < NEAR) t1 = (NEAR - a[2]) / (b[2] - a[2]);
       if (elev && m.crowded) { m.el.style.display = 'none'; return; }
       parts(m);
-      var ends = m.parts[0] || m.parts[STEPS], any = m.parts.indexOf(true) >= 0;
+      if (!m.parts) { m.el.style.display = 'none'; return; }
+      var ends = m.fixed ? false : m.parts[0] || m.parts[STEPS], any = m.parts.indexOf(true) >= 0;
       if (!any && !m.live) { m.el.style.display = 'none'; return; }
       function bare(t) { return flat(c, [0, 1, 2].map(function (k) { return a[k] + (b[k] - a[k]) * t; })); }
       var o3 = null; // in the room: from the line to its size, in inches
       if (!elev) {
-        var by = beside(m, c);
+        var by = m.fixed ? [0, 0, 0] : beside(m, c);
         o3 = [times(by, c.right), times(by, c.up), times(by, c.fwd)];
         // both the line and its size have to be before the camera
         if (Math.max(a[2], a[2] + o3[2]) < NEAR + 0.01 && Math.max(b[2], b[2] + o3[2]) < NEAR + 0.01) { m.el.style.display = 'none'; return; }
@@ -2167,7 +2204,8 @@ var TOUR = __TOUR_DATA__;
         var A = bare((t0 + t1) / 2), B = spot((t0 + t1) / 2), P = spot(t0), Q = spot(t1), L = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1;
         vx = (Q[0] - P[0]) / L; vy = (Q[1] - P[1]) / L;
         var turned = -vy * (B[0] - A[0]) + vx * (B[1] - A[1]);
-        if (Math.abs(turned) > 1.5 || !m.side) m.side = turned < 0 ? -1 : 1;
+        if (m.fixed) side(c, m, P, vx, vy);
+        else if (Math.abs(turned) > 1.5 || !m.side) m.side = turned < 0 ? -1 : 1;
         nx = -vy * m.side; ny = vx * m.side;
       }
       // small pieces, each black or white for what is behind it
@@ -2199,6 +2237,12 @@ var TOUR = __TOUR_DATA__;
         g.strokeStyle = g.fillStyle = red ? '#e00' : tone[d[3]] ? '#fff' : '#000';
         g.lineWidth = 1;
         var e = o3 ? spot(d[3] ? 1 : 0) : [q[0] + nx * gap, q[1] + ny * gap], ex = e[0] - q[0], ey = e[1] - q[1], el = Math.hypot(ex, ey) || 1;
+        if (m.fixed) { // from the measured point, cut off behind the visitor
+          var w = toCam(c, m.of[d[3] ? 1 : 0]), z = d[1];
+          if (w[2] < NEAR) { var k = (NEAR - z[2]) / (w[2] - z[2]); w = [0, 1, 2].map(function (i) { return z[i] + (w[i] - z[i]) * k; }); }
+          q = flat(c, w); ex = e[0] - q[0]; ey = e[1] - q[1]; el = Math.hypot(ex, ey) || 1; start = 0;
+          if (el < 4) ex = ey = 0;
+        }
         g.beginPath(); g.moveTo(q[0] + ex / el * Math.min(start, el), q[1] + ey / el * Math.min(start, el)); g.lineTo(e[0] + ex / el * 5, e[1] + ey / el * 5); g.stroke();
         g.lineWidth = 1.6;
         g.beginPath(); g.arc(e[0], e[1], 3.5, 0, 7); g.fill();
@@ -2207,6 +2251,10 @@ var TOUR = __TOUR_DATA__;
       // distance can run past the visitor; if its middle is out of view, the
       // text stands level beside the end that can be seen.
       var mid = t0 > 0.5 || t1 < 0.5 ? null : spot(0.5), tag = false;
+      if (m.fixed && !m.parts[STEPS / 2]) { // the middle is behind something: at the part next to it that can be seen
+        mid = null;
+        for (var s2 = 1; s2 < STEPS / 2 && !mid; s2++) [STEPS / 2 - s2, STEPS / 2 + s2].forEach(function (n) { if (!mid && m.parts[n] && n / STEPS > t0 && n / STEPS < t1) mid = spot(n / STEPS); });
+      }
       function out(p) { return !p || p[0] < 10 || p[1] < 10 || p[0] > W - 10 || p[1] > H - 10; }
       if (m.gap && out(mid)) {
         var end = t0 === 0 && m.parts[0] && !out(spot(0)) ? 0 : t1 === 1 && m.parts[STEPS] && !out(spot(1)) ? 1 : -1;
@@ -2244,7 +2292,7 @@ var TOUR = __TOUR_DATA__;
       g.clearRect(0, 0, W, H);
       if (flight) { // sizes come back when the picture stands still
         dropLive();
-        dims.concat(elev ? elev.dims : []).forEach(function (m) { m.el.style.display = 'none'; m.parts = null; });
+        dims.concat(fixed, elev ? elev.dims : []).forEach(function (m) { m.el.style.display = 'none'; m.parts = null; });
         magnify(c);
         return;
       }
@@ -2259,7 +2307,8 @@ var TOUR = __TOUR_DATA__;
         [live].concat(live.kin).forEach(function (m) { m.live = true; });
       }
       if (measuring && over && over.kind === 'line') glow(g, c, over, function (p) { return p; }, 5);
-      var list = dims.filter(function (m) { if (inDrawing(m)) return true; m.el.style.display = 'none'; }).concat((elev ? elev.dims : []).filter(function (m) {
+      checkUntil = performance.now() + 8;
+      var list = dims.concat(fixed).filter(function (m) { if ((!m.fixed || fixedOn) && inDrawing(m)) return true; m.el.style.display = 'none'; }).concat((elev ? elev.dims : []).filter(function (m) {
         if (elev.sizes && (elev.shown || !m.furniture) && (m.pillars === undefined || m.pillars === wallLook.pillars) && !(m.near >= elev.cut) && !(m.thing && behindCut(elev, m.thing)) && !gone[m.key]) return true; // near: things cut away have no sizes
         m.el.style.display = 'none';
       }), live ? [live].concat(live.kin) : []);
@@ -2273,7 +2322,7 @@ var TOUR = __TOUR_DATA__;
         g.clearRect(-m.w / 2 - 1, -m.h / 2 + 2, m.w + 2, m.h - 4);
         g.restore();
       });
-      if ((dims.length || live || elev) && (!light || light.key !== viewKey(c))) probe();
+      if ((dims.length || live || elev || fixedOn) && (!light || light.key !== viewKey(c))) probe();
       if (measuring) {
         if (first) marker(g, project(c, first.p), first.kind);
         if (over) marker(g, project(c, over.p), over.kind);
