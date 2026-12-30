@@ -8,6 +8,7 @@
 #   positions  3 floats per vertex      normals  4 signed bytes per vertex
 #   uvs        2 floats per vertex      indices  1 unsigned 32-bit integer
 #   matrices   16 floats per instance (column by column)
+# Linear dimensions are written into the header as world positions (dims).
 # The header says where each part starts (byte offset) and how many there are.
 
 require 'json'
@@ -75,6 +76,7 @@ module SU360Tour
           instances: @instances.map { |i| [i[0], i[2], i[3], i[4]] },
           matrices: matrices,
           pivots: @pivots,
+          dims: dimensions,
           materials: @materials.each_with_index.map { |m, i| material_data(m, material_images[i]) },
           size: @blob.bytesize,
           bin: Base64.strict_encode64(Zlib::Deflate.deflate(@blob, 9))
@@ -180,7 +182,101 @@ module SU360Tour
         case e
         when Sketchup::Face then add_face(d, e) if shown?(e)
         when Sketchup::Edge then add_edge(d, e) if !e.soft? && shown?(e)
+        when Sketchup::DimensionLinear then add_dimension(d, e) if dimensions_on? && shown?(e)
         end
+      end
+
+      # ---------- dimensions ----------
+
+      def dimensions_on?
+        @model.rendering_options['DisplayDims'] != false
+      end
+
+      # Keeps [measured point 1, 2, end of the drawn line 1, 2, own text or nil]
+      # in the coordinates of the group the dimension is in.
+      def add_dimension(d, dim)
+        a, b = dimension_points(dim)
+        return unless a && b
+        along = b - a
+        off = dim.offset_vector
+        if off.valid?
+          # The drawn line is square to the offset, inside the dimension's plane.
+          # It is not always parallel to a line from point to point.
+          n = Geom::Vector3d.new(*dim.plane.to_a.first(3))
+          line = n.valid? ? n * off : along
+          along = line if line.valid?
+        end
+        return unless along.valid?
+        p = a.offset(off)
+        q = b.project_to_line([p, along])
+        length = p.distance(q)
+        return if length.to_f < 0.01
+        (d[:dims] ||= []) << [a, b, p, q, own_text(dim, length)]
+      rescue StandardError => e
+        puts "[360 Tour Builder] a dimension was skipped: #{e.message}"
+      end
+
+      # The two measured points. A dimension on something inside a group knows
+      # the way to it (SketchUp 2019 and later); its point then counts from
+      # inside that group. The pair that lies in the dimension's own plane and
+      # gives the length SketchUp shows is the right one.
+      def dimension_points(dim)
+        ends = [:start, :end].map { |k| end_points(dim, k) }
+        pairs = ends[0].product(ends[1])
+        plane = dim.plane.to_a.map(&:to_f)
+        shown = dim.text.to_s
+        pairs.min_by.with_index do |(a, b), i|
+          away = plane.size == 4 ? [a, b].map { |p| off_plane(plane, p) }.max : 0
+          same = [a.distance(b), measured(dim, a, b)].compact.any? { |l| Sketchup.format_length(l) == shown }
+          [away < 0.02 ? 0 : 1, same ? 0 : 1, i]
+        end
+      end
+
+      # Distance of a point from a plane.
+      def off_plane(plane, p)
+        (plane[0] * p.x.to_f + plane[1] * p.y.to_f + plane[2] * p.z.to_f + plane[3]).abs
+      end
+
+      # Length along the drawn line, or nil if there is no offset.
+      def measured(dim, a, b)
+        off = dim.offset_vector
+        line = off.valid? ? Geom::Vector3d.new(*dim.plane.to_a.first(3)) * off : off
+        line.valid? ? ((b - a) % line.normalize).abs : nil
+      end
+
+      # Possible positions of one end, the most reliable first.
+      def end_points(dim, which)
+        list = []
+        way = "#{which}_attached_to"
+        path, point = dim.respond_to?(way) ? dim.send(way) : nil
+        if path
+          leaf = path.leaf
+          list << leaf.position.transform(path.transformation) if leaf.is_a?(Sketchup::Vertex)
+          list << point.transform(path.transformation) if point
+        end
+        plain = dim.send(which)
+        list << plain[1] if plain && plain[1]
+        list
+      end
+
+      # Text typed by the user. nil when the dimension shows its own length:
+      # the tour then writes the length with the chosen rounding.
+      def own_text(dim, length)
+        text = dim.text.to_s.strip
+        text.empty? || text == '<>' || text == Sketchup.format_length(length) || text == length.to_s ? nil : text
+      end
+
+      # All dimensions at every place their group is used, in world inches.
+      def dimensions
+        list = []
+        @instances.each do |index, matrix|
+          (@defs[index][:dims] || []).each do |points|
+            tr = Geom::Transformation.new(matrix)
+            out = points.first(4).map { |p| p.transform(tr).to_a.map { |v| v.to_f.round(3) } }
+            list << { a: out[0], b: out[1], p: out[2], q: out[3], t: points[4] }
+          end
+        end
+        list
       end
 
       # A face is exported once and drawn from both sides. If only one side is

@@ -1,6 +1,6 @@
 {
-  "version": "0.9.0",
+  "version": "0.9.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 115384,
-  "notes": "Contractor tour: wall elevations and the top view are now true sections like in SketchUp, with cut parts in solid black. New Cut button: drag the red line on a small room plan to cut anywhere. Dimensions stay parallel to their line from every angle."
+  "size": 117754,
+  "notes": "Contractor tour: switchboards and other small things keep their outlines from far away. Dimensions placed in the SketchUp model now show in the tour, with a button to hide them."
 }
