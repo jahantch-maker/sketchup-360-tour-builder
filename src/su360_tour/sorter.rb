@@ -76,7 +76,6 @@ module SU360Tour
         @plain = model.layers[0]
         @tag_on = {}
         @layers_in = (known[:layers] ||= {})
-        @marked_in = {}
         @options = Options.new(model)
         @rooms_only = @options.rooms_only?
         @boxes = (known[:boxes] ||= points.map { |p| Rooms.box(model, p) })
@@ -85,7 +84,7 @@ module SU360Tour
         @away = 0     # how many of them are in other rooms
         @places = Hash.new { |h, k| h[k] = [] }
         @loose = model.entities.count { |e| e.is_a?(Sketchup::Face) && visible?(e) }
-        walk([], model.entities, Geom::Transformation.new, nil, nil)
+        walk([], model.entities, Geom::Transformation.new, nil)
       end
 
       def visible?(entity)
@@ -186,28 +185,23 @@ module SU360Tour
         entities.select { |e| Sorter.holder?(e) && visible?(e) && !Core.marker_instance?(e) }
       end
 
-      # inside: the unit that all this is part of, or nil.
       # given: the category of a group that was split by hand.
-      def walk(path, entities, matrix, inside, given)
+      def walk(path, entities, matrix, given)
         children(entities).each do |e|
           way = path + [e]
           tr = matrix * e.transformation
           saved = saved_category(e)
-          if inside && saved.nil?
-            walk(way, e.definition.entities, tr, inside, nil) if marked_in?(e.definition)
-            next
-          end
           box = world_box(e.definition.bounds, tr)
           next if box.nil?
           guessed = saved || given || category_of(way)
           if e.get_attribute(DICT, 'sort_open', false) || (saved.nil? && holds_several?(e, guessed, box))
             # faces that lie between the groups in it stay a thing of their own
             add(way, e, guessed, saved, box, true) if near?(box) && e.definition.entities.any? { |f| f.is_a?(Sketchup::Face) && visible?(f) }
-            walk(way, e.definition.entities, tr, nil, saved || given)
+            walk(way, e.definition.entities, tr, saved || given)
             next
           end
-          unit = add(way, e, guessed || inner_kinds(e).first, saved, box, false)
-          walk(way, e.definition.entities, tr, unit, nil) if unit && marked_in?(e.definition)
+          # one block, whatever layers and earlier choices the things in it have
+          add(way, e, guessed || inner_kinds(e).first, saved, box, false)
         end
       end
 
@@ -244,32 +238,23 @@ module SU360Tour
 
       # A room, floor or building in one group is opened, so that the things in it can be sorted.
       def holds_several?(e, guessed, box)
-        big = [box[1][0] - box[0][0], box[1][1] - box[0][1]].max > BIG
-        return true if big && (guessed.nil? || @options.kind(guessed) != 'shell') && building_in?(e.definition)
+        long = [box[1][0] - box[0][0], box[1][1] - box[0][1]]
+        return true if long.min > BIG && (guessed.nil? || @options.kind(guessed) != 'shell') && building_kinds(e.definition).size > 1
         return false if guessed || children(e.definition.entities).size < 2
-        inner_kinds(e).size > 1 || (e.layer == @plain && big)
+        inner_kinds(e).size > 1 || (e.layer == @plain && long.max > BIG)
       end
 
-      # Walls, floors or pillars are in it: the building itself, also when its
+      # Walls and floors or pillars together: the building itself, also when its
       # outer group was put on the layer of the furniture by mistake.
-      def building_in?(definition, depth = 4)
-        children(definition.entities).any? do |c|
+      def building_kinds(definition, depth = 4)
+        children(definition.entities).flat_map do |c|
           g = c.layer && c.layer != @plain ? Sorter.guess(c.layer.name) : nil
-          (g && @options.kind(g) == 'shell') || (depth > 1 && building_in?(c.definition, depth - 1))
-        end
+          (g && @options.kind(g) == 'shell' ? [g] : []) + (depth > 1 ? building_kinds(c.definition, depth - 1) : [])
+        end.uniq
       end
 
       def inner_kinds(e)
         children(e.definition.entities).map { |c| c.layer && c.layer != @plain ? Sorter.guess(c.layer.name) : nil }.compact.uniq
-      end
-
-      # Something in this definition was sorted by hand.
-      def marked_in?(definition)
-        return @marked_in[definition] if @marked_in.key?(definition)
-        @marked_in[definition] = false
-        @marked_in[definition] = definition.entities.any? do |e|
-          Sorter.holder?(e) && (saved_category(e) || marked_in?(e.definition))
-        end
       end
 
       # Names of the other layers that are used inside a group. Turning one of
@@ -456,7 +441,11 @@ module SU360Tour
         on(d, 'look') { |id| look_at(id) }
         on(d, 'move') { |name| change('Sort for drawings') { |e| e.set_attribute(DICT, 'sort_as', name.to_s) } }
         on(d, 'reset') do
-          change('Sort by layer again') { |e| %w[sort_as sort_item sort_open sort_no].each { |k| e.delete_attribute(DICT, k) } }
+          above = @picked.flat_map { |p| p[0..-2] }.uniq.select(&:valid?)
+          change('Sort by layer again') do |e|
+            %w[sort_as sort_item sort_no].each { |k| e.delete_attribute(DICT, k) }
+            above.each { |a| a.delete_attribute(DICT, 'sort_open') } # together again
+          end
         end
         on(d, 'join') { join }
         on(d, 'split') { split }
@@ -595,6 +584,8 @@ module SU360Tour
           outside += 1 if at.empty?
           rows |= at
         end
+        # what is in a block counts as the block
+        @picked = rows.map { |i| @scan.units[i].path }
         push('picked', count: @picked.size, rows: rows, outside: outside)
       end
 
