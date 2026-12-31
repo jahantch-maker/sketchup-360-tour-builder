@@ -129,7 +129,7 @@
   .size i { font-style: normal; }
   .size i.white { color: #fff; text-shadow: 0 0 3px rgba(0,0,0,.75), 0 0 6px rgba(0,0,0,.5); }
   .size small { display: block; font-size: .78em; font-weight: 500; }
-  .measuring .size.done { pointer-events: auto; cursor: pointer; }
+  .measuring .size.done { pointer-events: auto; cursor: move; touch-action: none; }
   .erasing .size.done { pointer-events: none; }
   .size button { display: none; position: absolute; left: 100%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 6px; border: 2px solid #fff; border-radius: 50%; background: #c62828; color: #fff; font-size: 16px; line-height: 1; padding: 0; cursor: pointer; }
   .size.back button { left: auto; right: 100%; margin: -17px 6px 0 0; }
@@ -741,7 +741,8 @@ var TOUR = __TOUR_DATA__;
     }
 
     // First surface hit from o in direction d (length 1): { t, p, n, i (place) } or null.
-    self.ray = function (o, d, most) {
+    self.ray = function (o, d, most, least) { // least: nothing closer than this counts
+      least = least || 0.5;
       var best = most || 1e9, hit = null;
       allPlaces().forEach(function (pl) {
         if (gone(pl.i)) return;
@@ -768,7 +769,7 @@ var TOUR = __TOUR_DATA__;
             var qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, vv = (ld[0] * qx + ld[1] * qy + ld[2] * qz) / dt;
             if (vv < -1e-6 || uu + vv > 1.000001) continue;
             var t = (e2x * qx + e2y * qy + e2z * qz) / dt;
-            if (t > 0.5 && t < best) { best = t; hit = [pl, k, i]; }
+            if (t > least && t < best) { best = t; hit = [pl, k, i]; }
           }
         });
       });
@@ -1085,6 +1086,95 @@ var TOUR = __TOUR_DATA__;
       return result;
     }
 
+    // Where other surfaces cross a drawn line near a spot on it: there the line
+    // goes on out of sight, such as a wall panel that passes through the ceiling.
+    self.crossings = function (e, s, R) {
+      var m = self.line(s), out = [];
+      if (!m) return out;
+      var u = s.dir, ta = dot(sub(m.a, s.p), u), tb = dot(sub(m.b, s.p), u), lo = Math.min(ta, tb), hi = Math.max(ta, tb);
+      var w = sub(e, s.p), k = dot(w, u), v = [w[0] - u[0] * k, w[1] - u[1] * k, w[2] - u[2] * k], l = Math.hypot(v[0], v[1], v[2]) || 1;
+      var t = Math.max(lo, -R - 1), end = Math.min(hi, R + 1);
+      function P(t, off) { return [0, 1, 2].map(function (c) { return s.p[c] + u[c] * t + v[c] / l * off; }); }
+      for (var i = 0; i < 12 && t < end; i++) {
+        var hit = self.ray(P(t, 0.08), u, end - t, 0.002);
+        if (!hit) break;
+        t += hit.t;
+        if (Math.abs(t) <= R && t > lo + 0.05 && t < hi - 0.05 && Math.abs(dot(hit.n, u)) > 0.2) out.push(P(t, 0));
+      }
+      return out;
+    };
+    // The line where two surfaces meet near a spot of the screen, also where
+    // SketchUp has no line: two things that pass through each other.
+    // Returns [{ q: spot, u: direction, a, b: its ends }].
+    var seams = [];
+    self.meets = function (cam, W, H, x, y, reach, main, sameLine) {
+      var e = cam.eye, unit = H / 2 / cam.th, out = [], planes = [];
+      function aim(px, py) { var a = (px - W / 2) / unit, b = (H / 2 - py) / unit, d = [0, 1, 2].map(function (k) { return cam.fwd[k] + cam.right[k] * a + cam.up[k] * b; }), l = Math.hypot(d[0], d[1], d[2]); return d.map(function (v) { return v / l; }); }
+      function face(h) { return dot(h.n, sub(e, h.p)) < 0 ? h.n.map(function (v) { return -v; }) : h.n; }
+      function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+      var N1 = face(main), p1 = main.p, d0 = aim(x, y);
+      for (var i = 0; i < 8; i++) {
+        var h = self.ray(e, aim(x + Math.cos(i * Math.PI / 4) * reach, y + Math.sin(i * Math.PI / 4) * reach), main.t * 1.5 + 30);
+        if (!h) continue;
+        var n = face(h);
+        if (Math.abs(dot(n, N1)) > 0.95 || planes.some(function (o) { return dot(o.n, n) > 0.999 && Math.abs(dot(sub(o.p, h.p), n)) < 0.05; })) continue;
+        planes.push({ n: n, p: h.p });
+      }
+      planes.slice(0, 4).forEach(function (o) {
+        var N2 = o.n, u = cross(N1, N2), l = Math.hypot(u[0], u[1], u[2]);
+        u = u.map(function (v) { return v / l; });
+        // a point of both planes, then the one nearest to the line of sight
+        var c = dot(N1, N2), k1 = dot(sub(p1, e), N1), k2 = dot(sub(o.p, e), N2), A = (k1 - c * k2) / (1 - c * c), B = (k2 - c * k1) / (1 - c * c);
+        var w = [0, 1, 2].map(function (k) { return N1[k] * A + N2[k] * B; }), ud = dot(u, d0), den = 1 - ud * ud;
+        if (den < 1e-4) return;
+        var s = (ud * dot(w, d0) - dot(u, w)) / den, q = [0, 1, 2].map(function (k) { return e[k] + w[k] + u[k] * s; }), z = dot(sub(q, e), cam.fwd);
+        if (z < 2) return;
+        var v = sub(q, e);
+        if (Math.hypot(dot(v, cam.right) / z * unit + W / 2 - x, H / 2 - dot(v, cam.up) / z * unit - y) > reach) return;
+        if (sameLine(q, u)) return; // drawn in SketchUp
+        // from the line into each surface, on the side of the open room
+        var e1 = cross(N1, u), e2 = cross(N2, u);
+        if (dot(e1, N2) < 0) e1 = e1.map(function (v) { return -v; });
+        if (dot(e2, N1) < 0) e2 = e2.map(function (v) { return -v; });
+        if (dot(sub(p1, q), e1) < -0.05 || dot(sub(o.p, q), e2) < -0.05) return;
+        var old = seams.filter(function (m) { return m.hidden === self.hidden && Math.abs(dot(m.u, u)) > 0.9999 && dot(m.N1, N1) + dot(m.N2, N2) > 1.999 && (function () { var g = sub(q, m.a), t = dot(g, m.u); return t > -0.05 && t < m.l + 0.05 && Math.hypot.apply(null, sub(g, m.u.map(function (v) { return v * t; }))) < 0.05; })(); })[0];
+        if (old) { out.push({ q: q, u: u, a: old.a, b: old.b }); return; }
+        function P(t, a, b, n1, n2) { return [0, 1, 2].map(function (k) { return q[k] + u[k] * t + e1[k] * a + e2[k] * b + N1[k] * (n1 || 0) + N2[k] * (n2 || 0); }); }
+        function on(t) { // both surfaces are there
+          var a = self.ray(P(t, 0.12, 0, 0.1), N1.map(function (v) { return -v; }), 0.14, 0.002), b = self.ray(P(t, 0, 0.12, 0, 0.1), N2.map(function (v) { return -v; }), 0.14, 0.002);
+          return a && b && a.t > 0.06 && b.t > 0.06;
+        }
+        if (!on(0)) return;
+        function end(side) {
+          var dir = u.map(function (v) { return v * side; }), stop = self.ray(P(0, 0.12, 0.12), dir, 1200, 0.002), D = stop ? stop.t : 1200, marks = [], last = 0;
+          [[0.12, 0, -0.05, 0], [0, 0.12, 0, -0.05]].forEach(function (o) { // inside each thing: its own end
+            for (var t = 0, i = 0; i < 60; i++) {
+              var h = self.ray(P(t * side, o[0], o[1], o[2], o[3]), dir, D - t, 0.002);
+              if (!h) break;
+              t += h.t + 0.001; marks.push([t, 1]);
+            }
+          });
+          for (var t = 6; t < D; t += 6) marks.push([t, 0]);
+          marks.sort(function (a, b) { return a[0] - b[0]; });
+          for (var i = 0; i < marks.length; i++) {
+            var m = marks[i][0];
+            if (m > D - 0.1) break;
+            if (on((m + (marks[i][1] ? 0.06 : 0)) * side)) { last = m; continue; }
+            if (marks[i][1] && on((m - 0.03) * side)) return m;
+            for (var a = last, b = m, j = 0; j < 12; j++) { var c = (a + b) / 2; if (on(c * side)) a = c; else b = c; }
+            return a;
+          }
+          return D;
+        }
+        var ta = -end(-1), tb = end(1);
+        if (tb - ta < 0.3) return;
+        var m = { u: u, N1: N1, N2: N2, a: P(ta, 0, 0), b: P(tb, 0, 0), l: tb - ta, hidden: self.hidden };
+        seams.push(m); if (seams.length > 40) seams.shift();
+        out.push({ q: q, u: u, a: m.a, b: m.b });
+      });
+      return out;
+    };
+
     // The point to measure from near a spot on the screen: a corner, else a
     // midpoint, else the closest spot on an edge, else the surface itself.
     // x, y and reach are in pixels of a screen that is W by H.
@@ -1098,11 +1188,11 @@ var TOUR = __TOUR_DATA__;
       var skip = cam.near ? cam.near / dot(d, cam.fwd) : 0, hit = self.ray([0, 1, 2].map(function (k) { return e[k] + d[k] * skip; }), d);
       if (hit) { hit.t += skip; if (cam.far && dot(sub(hit.p, e), cam.fwd) > cam.far) hit = null; }
       var wide = reach / unit, far = hit ? hit.t * 1.6 + 60 : 1e9;
-      function offer(kind, p, limit, bonus, dir, pl) {
+      function offer(kind, p, limit, bonus, dir, pl, line) {
         var v = sub(p, e), z = dot(v, cam.fwd);
         if (z < 2) return;
         var px = Math.hypot(dot(v, cam.right) / z * unit + W / 2 - x, H / 2 - dot(v, cam.up) / z * unit - y);
-        if (px <= limit) found.push({ kind: kind, p: p, score: px - bonus, dir: dir, pl: pl });
+        if (px <= limit) found.push({ kind: kind, p: p, score: px - bonus, dir: dir, pl: pl, line: line });
       }
       allPlaces().forEach(function (pl) {
         function close(c, r) {
@@ -1136,13 +1226,28 @@ var TOUR = __TOUR_DATA__;
           }
         });
       });
+      if (!cam.near && hit) {
+        var near = [], limit = whole ? reach * 0.55 : reach, more = whole ? reach : reach * 0.5;
+        function along(q, u, o) { var w = sub(q, o.p), t = dot(w, o.dir); return Math.abs(dot(u, o.dir)) > 0.9999 && dot(w, w) - t * t < 0.01; }
+        found.filter(function (o) { return o.kind === 'edge'; }).sort(function (a, b) { return a.score - b.score; }).forEach(function (o) {
+          if (near.length < 6 && !near.some(function (k) { return k.pl === o.pl && along(o.p, o.dir, k); })) near.push(o);
+        });
+        near.forEach(function (o) {
+          self.crossings(e, o, 2.5 * reach / unit * dot(sub(o.p, e), cam.fwd)).forEach(function (p) { offer('corner', p, limit, more, o.dir); });
+        });
+        self.meets(cam, W, H, x, y, reach, hit, function (q, u) { return near.some(function (o) { return along(q, u, o) && self.sees(e, o.p); }); }).forEach(function (m) {
+          offer('corner', m.a, limit, more, m.u); offer('corner', m.b, limit, more, m.u);
+          if (!whole) offer('midpoint', [0, 1, 2].map(function (k) { return (m.a[k] + m.b[k]) / 2; }), reach * 0.8, reach * 0.35, m.u);
+          offer('edge', m.q, reach * (whole ? 0.7 : 0.55), -1.5, m.u, null, { a: m.a, b: m.b });
+        });
+      }
       found.sort(function (a, b) { return a.score - b.score; });
       var tried = [];
       for (var i = 0; i < found.length && tried.length < 24; i++) {
         var f = found[i];
         if (tried.some(function (p) { return Math.abs(p[0] - f.p[0]) + Math.abs(p[1] - f.p[1]) + Math.abs(p[2] - f.p[2]) < 0.001; })) continue;
         tried.push(f.p);
-        if (self.visible(cam, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, pl: f.pl, n: hit && hit.n };
+        if (self.visible(cam, f.p)) return { kind: f.kind, p: f.p, dir: f.dir, pl: f.pl, line: f.line, n: hit && hit.n };
       }
       return hit && { kind: 'surface', p: hit.p, n: hit.n };
     };
@@ -2217,7 +2322,15 @@ var TOUR = __TOUR_DATA__;
     // Tapping an own size while measuring selects it.
     function choosable(m) {
       m.el.classList.add('done');
+      m.el.onpointerdown = function (e) { // its text can be dragged too
+        if (!measuring || erasing || elev || e.target.tagName === 'BUTTON') return;
+        m.el.setPointerCapture(e.pointerId);
+        pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', size: m, text: true };
+      };
+      m.el.onpointermove = function (e) { if (pressed && pressed.text) pressMoved(e); };
+      m.el.onpointerup = m.el.onpointercancel = function () { if (pressed && pressed.text) { m.dragged = !!pulling; dropPress(); } };
       m.el.onclick = function () {
+        if (m.dragged) { m.dragged = false; return; }
         var on = m.el.classList.contains('on'); unselect(); m.el.classList.toggle('on', !on);
       };
     }
@@ -2253,6 +2366,37 @@ var TOUR = __TOUR_DATA__;
       });
       return best;
     }
+    // Moving a size: it slides square to what it measures, nearer or further, or
+    // to the other side. The two measured points stay.
+    var pulling = null;
+    function sightTo(x, y) { var c = camera(), H = cv.clientHeight, a = (x - cv.clientWidth / 2) / (H / 2) * c.th, b = (H / 2 - y) / (H / 2) * c.th; return [0, 1, 2].map(function (k) { return c.fwd[k] + c.right[k] * a + c.up[k] * b; }); }
+    function moveSize(m, x, y, nx, ny) {
+      var c = camera(), v = minus(m.b, m.a), l = Math.hypot.apply(null, v) || 1, d = shift([0, 0, 0], v, 1 / l), now = beside(m, c), len = Math.hypot.apply(null, now) || 1, X = shift([0, 0, 0], now, 1 / len), best = null, at = 0.5, near = 1e9;
+      for (var i = 0; i <= 60; i++) { var q = project(c, shift(shift(m.a, v, i / 60), now, 1)), px = q ? Math.hypot(q[0] - x, q[1] - y) : 1e9; if (px < near) { near = px; at = i / 60; } }
+      var base = shift(m.a, v, at), from = project(c, shift(base, now, 1)), go = Math.hypot(nx - x, ny - y);
+      if (!from) return null;
+      [X, [d[1] * X[2] - d[2] * X[1], d[2] * X[0] - d[0] * X[2], d[0] * X[1] - d[1] * X[0]]].forEach(function (a, i) { // as it stands now, or square to that
+        var q = project(c, shift(shift(base, now, 1), a, 3));
+        if (!q) return;
+        var sx = q[0] - from[0], sy = q[1] - from[1], n = Math.hypot(sx, sy), wide = n * times(minus(base, eye), c.fwd) * c.th / 3 / (cv.clientHeight / 2);
+        if (wide < 0.15) return; // points at the visitor
+        var fit = (sx * (nx - x) + sy * (ny - y)) / n / go, score = Math.abs(fit) * Math.min(1, wide + 0.4) + (i ? 0 : 0.25);
+        if (!best || score > best.score) best = { score: score, x: a, start: i ? (fit > 0 ? len : -len) : len };
+      });
+      if (!best) return null;
+      function along(px, py) { // how far along the direction the finger or mouse is
+        var s = sightTo(px, py), w = minus(base, eye), a = times(s, s), b = times(s, best.x), e = times(s, w), f = times(best.x, w), den = a - b * b;
+        return den < a * 0.01 ? null : (b * e - a * f) / den;
+      }
+      var g0 = along(x, y), was = m.put;
+      if (g0 === null) return null;
+      return { m: m, was: was, to: function (px, py) {
+        var g = along(px, py);
+        if (g === null) return;
+        g = Math.max(-240, Math.min(240, best.start + g - g0));
+        m.put = { x: best.x, g: Math.abs(g) < 0.05 ? 0.05 : g }; m.side = 0; draw();
+      } };
+    }
     function status() {
       var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
       $('barText').textContent = erasing ? (touch ? 'Tap a size to delete it' : 'Click a size to delete it') : first ? (touch ? 'Tap 2nd point \u00B7 hold to magnify' : 'Click the second point')
@@ -2265,7 +2409,7 @@ var TOUR = __TOUR_DATA__;
     function setMeasuring(on) {
       firstTouch();
       if (on && works) works.stop();
-      measuring = on; dropPress(); setFirst(null); over = null;
+      cv.style.cursor = ''; measuring = on; dropPress(); setFirst(null); over = null;
       unselect(); erasing = false; hot = null; $('erase').classList.remove('lit'); document.body.classList.remove('erasing');
       document.body.classList.toggle('measuring', on);
       if (on && picking && !elev) setWalls(false);
@@ -2279,6 +2423,7 @@ var TOUR = __TOUR_DATA__;
     function undo() { if (first) { setFirst(null); status(); draw(); } else if (past.length) {
         var p = past.pop();
         if (p.added) takeAway(p.added);
+        else if (p.moved) { p.moved.put = p.was; p.moved.side = 0; }
         else p.removed.forEach(function (m) { if (m.key) delete gone[m.key]; else { $('sizes').appendChild(m.el); m.parts = null; dims.push(m); } });
         status(); draw();
       }
@@ -2329,7 +2474,7 @@ var TOUR = __TOUR_DATA__;
       var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, reach);
       if (!s || offWall(s)) return false;
       if (!first && s.kind === 'edge') { // the whole line at once
-        var m = scene.line(s);
+        var m = s.line || scene.line(s);
         if (m) return { kind: 'line', p: s.p, n: s.n, a: m.a, b: m.b };
       }
       return straighten(s, x, y, reach * 0.6);
@@ -2340,7 +2485,7 @@ var TOUR = __TOUR_DATA__;
       lastCam = camera();
       var s = scene.snap(lastCam, cv.clientWidth, cv.clientHeight, x, y, touch ? 26 : 14, true), m = null;
       if (offWall(s)) return null;
-      if (s && s.kind === 'edge') m = scene.line(s); else if (s && s.kind === 'surface' && !elev) m = scene.across(eye, s);
+      if (s && s.kind === 'edge') m = s.line || scene.line(s); else if (s && s.kind === 'surface' && !elev) m = scene.across(eye, s);
       return m ? { kind: s.kind === 'edge' ? 'line' : 'gap', p: s.p, n: s.n, a: m.a, b: m.b } : s;
     }
     function same(p, q) { return Math.hypot.apply(null, minus(p, q)) < 0.02; }
@@ -2376,15 +2521,17 @@ var TOUR = __TOUR_DATA__;
       aiming = true;
       requestAnimationFrame(function () { aiming = false; if (aim && erasing) { hot = sizeAt(aim[0], aim[1], aim[2]); draw(); } else if (aim && measuring) { over = (held && !first ? findWhole : find)(aim[0], aim[1], aim[2]); draw(); } aim = null; });
     }
-    function hover(e) { if (measuring && e.pointerType === 'mouse' && !moving) look(e); }
+    function hover(e) { if (measuring && e.pointerType === 'mouse' && !moving) { cv.style.cursor = !erasing && !first && !elev && sizeAt(e.clientX, e.clientY, false) ? 'move' : ''; look(e); } }
     function press(e) {
       if (!measuring || moving) return;
       unselect();
       var at = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
       pressed = { x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
-      if (!erasing) pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, pressed.touch ? 260 : 350);
+      if (!erasing && !first && !elev) pressed.size = sizeAt(e.clientX, e.clientY, false);
+      if (!erasing && !pressed.size) pressed.timer = setTimeout(function () { held = true; drag = null; look(at); }, pressed.touch ? 260 : 350);
     }
     function dropPress() {
+      if (pulling) { past.push({ moved: pulling.m, was: pulling.was }); pulling = null; status(); draw(); }
       if (pressed) clearTimeout(pressed.timer);
       if (held) { over = null; draw(); }
       pressed = null; held = false; aim = null;
@@ -2392,12 +2539,16 @@ var TOUR = __TOUR_DATA__;
     // True while the finger belongs to measuring and not to looking around.
     function pressMoved(e) {
       if (!pressed) return false;
+      if (pulling) { pulling.to(e.clientX, e.clientY); return true; }
       if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < (pressed.touch ? 9 : 4)) return true;
+      if (pressed.size && (pulling = moveSize(pressed.size, pressed.x, pressed.y, e.clientX, e.clientY))) { over = null; pulling.to(e.clientX, e.clientY); return true; }
+      if (pressed.text) return true;
       dropPress(); over = null; startDrag({ x: e.clientX, y: e.clientY });
       return true;
     }
     function release(e) {
       if (!pressed) return;
+      if (pulling) { dropPress(); return; }
       if (erasing) { var m = sizeAt(e.clientX, e.clientY, pressed.touch); dropPress(); if (m) remove(m); return; }
       var s = held && over ? over : find(e.clientX, e.clientY, pressed.touch); // held: exactly what the magnifier showed
       dropPress();
@@ -2456,6 +2607,7 @@ var TOUR = __TOUR_DATA__;
     // and equally far from it at both ends from wherever one looks, as in
     // SketchUp. Returns that move, in inches.
     function beside(m, c) {
+      if (m.put) return shift([0, 0, 0], m.put.x, m.put.g); // moved by hand
       if (!m.dir || (!running && !moving && Math.hypot.apply(null, minus(m.dirFrom, eye)) > 2)) choose(m, c);
       return shift([0, 0, 0], m.dir, m.reach * c.th * (1 + (m.level || 0) * STEP / BESIDE));
     }
@@ -2539,7 +2691,7 @@ var TOUR = __TOUR_DATA__;
     // everywhere, so the rows do not change while the visitor looks around.
     function roomRows(list) {
       var done = [];
-      list.filter(function (m) { return !m.fixed; }).map(function (m) { var v = minus(m.b, m.a), l = Math.hypot.apply(null, v); return { m: m, l: l, d: v.map(function (x) { return x / l; }) }; })
+      list.filter(function (m) { return !m.fixed && !m.put; }).map(function (m) { var v = minus(m.b, m.a), l = Math.hypot.apply(null, v); return { m: m, l: l, d: v.map(function (x) { return x / l; }) }; })
         .sort(function (a, b) { return a.l - b.l; }).forEach(function (o) {
           var used = {};
           done.forEach(function (p) {
