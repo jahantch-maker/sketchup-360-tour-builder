@@ -244,9 +244,19 @@ module SU360Tour
 
       # A room, floor or building in one group is opened, so that the things in it can be sorted.
       def holds_several?(e, guessed, box)
-        return false if children(e.definition.entities).size < 2
-        return true if guessed.nil? && inner_kinds(e).size > 1
-        e.layer == @plain && guessed.nil? && [box[1][0] - box[0][0], box[1][1] - box[0][1]].max > BIG
+        big = [box[1][0] - box[0][0], box[1][1] - box[0][1]].max > BIG
+        return true if big && (guessed.nil? || @options.kind(guessed) != 'shell') && building_in?(e.definition)
+        return false if guessed || children(e.definition.entities).size < 2
+        inner_kinds(e).size > 1 || (e.layer == @plain && big)
+      end
+
+      # Walls, floors or pillars are in it: the building itself, also when its
+      # outer group was put on the layer of the furniture by mistake.
+      def building_in?(definition, depth = 4)
+        children(definition.entities).any? do |c|
+          g = c.layer && c.layer != @plain ? Sorter.guess(c.layer.name) : nil
+          (g && @options.kind(g) == 'shell') || (depth > 1 && building_in?(c.definition, depth - 1))
+        end
       end
 
       def inner_kinds(e)
