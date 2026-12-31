@@ -4198,9 +4198,11 @@ var TOUR = __TOUR_DATA__;
     function Works() {
       var layers = T.model.layers, draft = Drafting(scene), choosing = false, picks = [], badges = [], tab = 'items', sheetOpen = false;
       var numbers = {}, owner = new Int32Array(scene.count).fill(-1), off = {}, UP = [0, 0, 1];
-      var items = T.model.items.map(function (o, k) {
+      var full = {}; // places that hold something to see
+      scene.boxes([[1, 0, 0], [0, 1, 0], UP]).forEach(function (b) { for (var g = b.i; g >= 0 && !full[g]; g = scene.parent(g)) full[g] = 1; });
+      var items = T.model.items.filter(function (o) { return o.i.some(function (i) { return full[i]; }); }).map(function (o, k) {
         var it = { key: 'i' + k, l: o.l, room: o.r, roots: o.i, kind: layers[o.l].k, has: {}, list: [] };
-        numbers[o.l] = (numbers[o.l] || 0) + 1; it.n = numbers[o.l];
+        numbers[o.l] = Math.max(numbers[o.l] || 0, o.n || 0) + (o.n ? 0 : 1); it.n = o.n || numbers[o.l];
         it.name = layers[o.l].n + ' ' + it.n;
         return it;
       });

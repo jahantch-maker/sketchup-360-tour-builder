@@ -90,7 +90,7 @@
         <span style="flex:1"></span>
         <button id="fix">Fix ticked</button>
         <button id="guides" title="Save depth, line and material images for the AI step (test)">AI guides</button>
-        <button id="contractor" title="Save one HTML file with the real 3D model for your contractor. Uses the ticked scenes; no 360s needed. Hidden layers are left out.">Contractor tour (3D)&hellip;</button>
+        <button id="contractor" title="Save one HTML file with the real 3D model for your contractor. Uses the ticked scenes; no 360s needed. First a window opens to sort your groups into furniture, walls and so on. Hidden layers are left out.">Contractor tour (3D)&hellip;</button>
         <button id="create" class="primary">Create 360s</button>
       </div>
       <div id="list"><p style="padding:12px">Loading scenes&hellip;</p></div>
@@ -121,7 +121,7 @@
 <script>
 (function () {
   'use strict';
-  var PANEL_VERSION = '0.9.1';   // must match PLUGIN_VERSION (checked by build.py)
+  var PANEL_VERSION = '0.10.0';   // must match PLUGIN_VERSION (checked by build.py)
   var $ = function (id) { return document.getElementById(id); };
   var su = window.sketchup || {};
   function call(name) {

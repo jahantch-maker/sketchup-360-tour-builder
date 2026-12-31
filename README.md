@@ -31,9 +31,14 @@ Choose *Layers: As saved in each scene* in the panel if your scenes deliberately
 ## Contractor tour (0.5)
 Tick the scenes the contractor should be able to stand at and click **Contractor tour (3D)...**. No 360s are needed.
 You get one HTML file that holds the real 3D model and opens in any up-to-date browser, also on a phone and offline.
+- **Sorting window**: before saving, every group is put in a layer such as Furniture, Walls or Switchboards, guessed from its
+  SketchUp layer. Correct it by selecting in the model or in the window; the choice is kept on the group and your SketchUp layers stay
+  untouched. It warns about things without a layer and about groups that hold pieces of another layer. **Make one item** joins loose
+  pieces for one drawing. Untick layers the contractor does not need, or choose the kind of contractor. Only the rooms of the ticked
+  scenes are exported, unless you untick that.
 - Same arrows, rooms, floor plan and optional password as the client tour.
-- **Height** button in the bottom bar opens an upright slider: 6" to 7 ft above the floor with a line every 6 inches (stops 3 inches under a lower
-  ceiling). The orange line is the normal eye height. Zoom with two fingers or the mouse wheel.
+- **Height** button in the bottom bar opens an upright slider: from 6" above the floor up to the ceiling, with a line every 6 inches. The orange line is
+  the normal eye height, and a button goes back to 5'-6". Zoom with two fingers or the mouse wheel; it goes to the fingers or the cursor.
 - Joystick (bottom left) or the W A S D keys to move inside the room. The camera stays 1'6" from walls and anything else at
   camera height (in narrower places it stays in the middle). Door-sized openings up to 4'6", window openings and floor edges
   are closed; use the arrows or the floor plan to go to another room.
@@ -44,6 +49,12 @@ You get one HTML file that holds the real 3D model and opens in any up-to-date b
   the clear distance straight across to the facing surface. On a corner the point is taken. Sizes are drawn beside the line of the model.
   A slanted size gets its level and upright sizes automatically; deleting the slanted one deletes all three.
   Rounding is 1/8" and can be set from 1/16" to 1". Tap a size to delete it. Sizes are not stored in the file.
+  Signs show what you point at: square = corner, triangle = middle, right angle = 90 degrees to a line. Corners where a line
+  enters the ceiling, a wall or the floor, and the line where two surfaces meet, can be picked too. Drag a size to move it.
+- **Drawings** (Shift+D): tap furniture or a wall, or pick it from the list, and get a sheet to scale on A4 or A3 with sizes: top, front,
+  sides, back, section, moulding detail and 3D views, each can be switched off. Add sizes (straight, slanted or a whole line), radius,
+  move or remove them; **Missing** turns every line without a size red. Feet and inches or inches only, smallest part 1" to 1/16".
+  Layers can be switched on and off. **Save PDF** or **Print**; print at 100% to keep the scale.
 - **Wall elevation** (house button or the E key): tap a wall to see it straight on, without perspective. Wall, door and window
   sizes appear by themselves; the arrows go around the room; measuring works there too. **Furniture** hides or shows the
   furniture. Press the button again to go back.
@@ -55,7 +66,7 @@ You get one HTML file that holds the real 3D model and opens in any up-to-date b
 - Scenes above the building are left out with a message. Use **+ Place 360 point** inside each room.
 - Exactly what is visible in SketchUp is exported. To make a heavy file lighter, hide layers such as plants or decoration first.
 - The panel shows the file size when it is saved. Material pictures are reduced to 512-1024 pixels.
-- The look is close to SketchUp's own view, without shadows. Section cuts, text and dimensions are not exported.
+- The look is close to SketchUp's own view, without shadows. Section cuts and text are not exported. Dimensions are, except radius and diameter.
 
 ## Known limits
 - Markers are on the tag "360 Points" and are hidden automatically in the images.
