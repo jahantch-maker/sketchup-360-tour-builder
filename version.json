@@ -1,6 +1,6 @@
 {
   "version": "0.10.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 172386,
+  "size": 172389,
   "notes": "Fix: a building whose outer group is on a furniture layer no longer counts as one piece of furniture, so walls and claddings can be tapped again. Wall claddings are now in the list of the Drawings too."
 }

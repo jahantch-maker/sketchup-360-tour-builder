@@ -245,7 +245,7 @@ module SU360Tour
       # A room, floor or building in one group is opened, so that the things in it can be sorted.
       def holds_several?(e, guessed, box)
         big = [box[1][0] - box[0][0], box[1][1] - box[0][1]].max > BIG
-        return true if big && guessed && @options.kind(guessed) != 'shell' && building_in?(e.definition)
+        return true if big && (guessed.nil? || @options.kind(guessed) != 'shell') && building_in?(e.definition)
         return false if guessed || children(e.definition.entities).size < 2
         inner_kinds(e).size > 1 || (e.layer == @plain && big)
       end
