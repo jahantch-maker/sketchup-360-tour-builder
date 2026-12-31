@@ -209,6 +209,8 @@
   .removing .dim { cursor: pointer; }
   .adding .dim:not(.sel) { pointer-events: none; }
   .adding .paper { cursor: crosshair; }
+  .red { pointer-events: none; }
+  .red path { fill: none; stroke: rgba(255, 20, 20, .6); stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .nothing { text-align: center; padding: 60px 20px; font-size: 16px; }
   #sheetTools { grid-area: tools; display: flex; justify-content: center; gap: 6px; background: #15191f; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); }
   #sheetTools .key { width: auto; min-width: 72px; height: 50px; }
@@ -241,14 +243,15 @@
     .big { padding: 0 12px; }
     #papers { padding: 8px; }
     #side { bottom: 186px; }
-    #sheetTools .key { flex: 1; min-width: 0; }
+    .red path { stroke-width: 3px; }
+    #sheetTools .key { flex: 1; min-width: 0; padding: 0; } #sheetTools { gap: 4px; padding-left: 5px; padding-right: 5px; }
   }
   @media print {
     .dim .grip { stroke: transparent !important; }
     html, body { height: auto; overflow: visible; background: #fff; }
     body > *:not(#sheet) { display: none !important; }
     #sheet, #sheet.open { position: static; display: block; background: #fff; }
-    #sheetHead, #sheetTools, #options, #sheetLow, #lens, #sheetFit, #sheetWait { display: none !important; }
+    #sheetHead, #sheetTools, #options, #sheetLow, #lens, #sheetFit, #sheetWait, .red { display: none !important; }
     #paperBox { overflow: visible; } #papers { padding: 0; width: auto !important; }
     .paper { --t: 1 !important; margin: 0; box-shadow: none; max-width: none; page-break-after: always; break-after: page; }
     .paper:last-child { page-break-after: auto; break-after: auto; }
@@ -282,6 +285,9 @@
 <div id="tools" class="glass tools">
   <div id="barText" class="barText"></div>
   <div class="row">
+    <div class="key pick" title="Write sizes in"><small>Units</small><span id="unitsNow"></span>
+      <select id="units" aria-label="Write sizes in"><option value="ft">Feet and inches</option><option value="in">Inches only</option></select>
+    </div>
     <div class="key pick" title="Round sizes to"><small>Round</small><span id="roundNow"></span>
       <select id="round" aria-label="Round sizes to">
         <option value="0.0625">1/16"</option><option value="0.125">1/8"</option><option value="0.25">1/4"</option><option value="0.5">1/2"</option><option value="1">1"</option>
@@ -336,6 +342,7 @@
     <button id="sOptions" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5"/></svg><small>Options</small></button>
     <button id="sAdd" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v10 M20 5v10 M4 10h16 M12 15v6 M9 18h6"/></svg><small>Add size</small></button>
     <button id="sRadius" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V13A8 8 0 0 1 13 5h7 M20 20 7.8 8.2 M7.8 8.2v4 M7.8 8.2h4"/></svg><small>Add radius</small></button>
+    <button id="sMissing" class="key" title="Lines without a size in red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v10 M20 5v10 M4 10h4 M16 10h4 M12 6.5v5 M12 14.6v.1"/></svg><small>Missing</small></button>
     <button id="sRemove" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v10 M20 5v10 M4 10h16 M9 18h6"/></svg><small>Remove</small></button>
     <button id="sUndo" class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 4 9l4 4 M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg><small>Undo</small></button>
   </div>
@@ -1833,7 +1840,9 @@ var TOUR = __TOUR_DATA__;
 
     // ---------- camera height ----------
     function height() { return Math.max(low, Math.min(want, limit)); }
-    function feet(inches) { var i = Math.round(inches); return (i < 12 ? '' : Math.floor(i / 12) + "'-") + (i % 12) + '"'; }
+    var units = 'ft'; // or 'in': every size in inches only
+    try { if (localStorage.getItem('su360-units') === 'in') units = 'in'; } catch (e) { /* not available for some local files */ }
+    function feet(inches) { var i = Math.round(inches); return units === 'in' ? i + '"' : (i < 12 ? '' : Math.floor(i / 12) + "'-") + (i % 12) + '"'; }
     function place(inches) { return (H_MAX - inches) / (H_MAX - H_MIN) * 100 + '%'; }
     function showHeight() {
       var h = height();
@@ -2095,17 +2104,22 @@ var TOUR = __TOUR_DATA__;
     try { var saved = +localStorage.getItem('su360-round'); if ([0.0625, 0.125, 0.25, 0.5, 1].indexOf(saved) >= 0) round = saved; } catch (e) { /* not available for some local files */ }
     function showRound() { $('round').value = String(round); $('roundNow').textContent = $('round').selectedOptions[0].textContent; }
     showRound();
-    $('round').onchange = function () {
-      round = +$('round').value; showRound();
-      try { localStorage.setItem('su360-round', round); } catch (e) { /* the choice then lasts until the page is closed */ }
+    $('round').onchange = function () { setUnits(units, +$('round').value); };
+    $('units').value = units;
+    $('units').onchange = function () { setUnits($('units').value, round); };
+    function setUnits(u, r) {
+      units = u; round = r; showRound(); $('units').value = u; $('unitsNow').textContent = u === 'in' ? 'in' : 'ft in';
+      try { localStorage.setItem('su360-round', r); localStorage.setItem('su360-units', u); } catch (e) { /* the choice then lasts until the page is closed */ }
+      buildScale(); $('hReset').querySelector('b').textContent = feet(H_STD); showHeight();
       dims.concat(fixed).forEach(write); draw();
-    };
+    }
+    $('unitsNow').textContent = units === 'in' ? 'in' : 'ft in';
 
     // 124.52 inches -> 10'-4 1/2"
     function sizeText(inches) {
       var n = Math.round(inches / round), per = Math.round(1 / round), whole = Math.floor(n / per), top = n % per, low = per;
       while (top && top % 2 === 0) { top /= 2; low /= 2; }
-      var ft = Math.floor(whole / 12), rest = whole % 12, frac = top ? top + '/' + low : '';
+      var ft = units === 'in' ? 0 : Math.floor(whole / 12), rest = whole - ft * 12, frac = top ? top + '/' + low : '';
       var inch = frac ? (rest || ft ? rest + ' ' : '') + frac : String(rest);
       return (ft ? ft + "'-" : '') + inch + '"';
     }
@@ -4064,8 +4078,6 @@ var TOUR = __TOUR_DATA__;
       }
       function roomTitle(r) { r = String(r || ''); return r.charAt(0).toUpperCase() + r.slice(1); }
       function inRoom(it) { return String(it.room).toLowerCase() === String(pts[current].room).toLowerCase(); }
-      // Under two feet in inches only, as a carpenter writes it.
-      function paperSize(x) { if (x >= 24 - round / 2) return sizeText(x); var t = sizeText(x - 12); return x < 12 ? sizeText(x) : t.length > 1 && x - 12 >= round / 2 ? (12 + Math.floor(Math.round((x - 12) / round) * round + 1e-6)) + (/ |^\d+\//.test(t) ? ' ' + t.split(' ').pop() : '"') : '12"'; }
       function chosen(it) { return picks.some(function (p) { return p.it === it; }); }
       function toggle(it) {
         if (chosen(it)) picks = picks.filter(function (p) { return p.it !== it; }); else picks.push({ it: it, name: it.name });
@@ -4585,7 +4597,11 @@ var TOUR = __TOUR_DATA__;
       function sizesOf(c) {
         var v = c.v, list = [], X, Y, X2, Y2;
         c.rows = { l: 1, b: 1, r: 0, t: 0 };
-        function fits(l) { return textWidth(paperSize(l), 2.1) + 1 <= l * c.k; }
+        function fits(l) { // always the same sizes, whatever way they are written
+          var r = round, n = units, w;
+          round = 0.125; units = 'ft'; w = textWidth(sizeText(l), 2.1); round = r; units = n;
+          return w + 1 <= l * c.k;
+        }
         if (v.stops) {
           X = pickStops(v.stops[0], v.lo[0], v.hi[0], 6 / c.k); Y = pickStops(v.stops[1], v.lo[1], v.hi[1], 6 / c.k);
         } else {
@@ -4634,7 +4650,7 @@ var TOUR = __TOUR_DATA__;
           }
           function X(x) { return c.x + (x - v.lo[0]) * c.k; }
           function Y(y) { return c.y - (y - v.lo[1]) * c.k; }
-          var cell = { x0: c.x, x1: c.x + c.w, y0: c.y - c.h, y1: c.y, X: X, Y: Y, k: c.k, lo: v.lo, hi: v.hi, key: d.key + '|' + c.name, segs: v.segs.concat(v.cut ? v.cut.edge : []), v: v };
+          var cell = { x0: c.x, x1: c.x + c.w, y0: c.y - c.h, y1: c.y, X: X, Y: Y, k: c.k, lo: v.lo, hi: v.hi, key: d.key + '|' + c.name, name: c.name, doc: d.key, kind: d.kind, segs: v.segs.concat(v.cut ? v.cut.edge : []), v: v };
           page.cells.push(cell);
           if (v.border) put({ k: 'line', w: 0.32, d: [[c.x, c.y, c.x + c.w, c.y], [c.x + c.w, c.y, c.x + c.w, c.y - c.h], [c.x + c.w, c.y - c.h, c.x, c.y - c.h], [c.x, c.y - c.h, c.x, c.y]] });
           if (v.segs.length) put({ k: 'line', w: 0.2, d: v.segs.map(function (s) { return [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])]; }) });
@@ -4661,7 +4677,7 @@ var TOUR = __TOUR_DATA__;
       function place_(cell, m, ed, page) {
         if (m.o === 'r') return placeRadius(cell, m, ed, page);
         var X = cell.X, Y = cell.Y, h = m.o === 'h', shift_ = ed.moved[m.id] || 0, A, B, out = [], own = !!m.p, n, ends = null;
-        var t = paperSize(!own ? Math.abs(m.b - m.a) : h ? Math.abs(m.q[0] - m.p[0]) : m.o === 'v' ? Math.abs(m.q[1] - m.p[1]) : Math.hypot(m.q[0] - m.p[0], m.q[1] - m.p[1])), w = textWidth(t, 2.6);
+        var t = sizeText(!own ? Math.abs(m.b - m.a) : h ? Math.abs(m.q[0] - m.p[0]) : m.o === 'v' ? Math.abs(m.q[1] - m.p[1]) : Math.hypot(m.q[0] - m.p[0], m.q[1] - m.p[1])), w = textWidth(t, 2.6);
         if (own) { // put by hand between two points: level, upright or straight from one to the other
           var P = [X(m.p[0]), Y(m.p[1])], Q = [X(m.q[0]), Y(m.q[1])], l = Math.hypot(Q[0] - P[0], Q[1] - P[1]) || 1;
           n = h ? [0, 1] : m.o === 'v' ? [1, 0] : [-(Q[1] - P[1]) / l, (Q[0] - P[0]) / l];
@@ -4697,7 +4713,7 @@ var TOUR = __TOUR_DATA__;
       }
       // A radius: an arrow to the round line, with the text on a short level line.
       function placeRadius(cell, m, ed, page) {
-        var C = [cell.X(m.c[0]), cell.Y(m.c[1])], pts = m.pts.map(function (p) { return [cell.X(p[0]), cell.Y(p[1])]; }), t = (m.dia ? 'Dia ' : 'R ') + paperSize(m.r * (m.dia ? 2 : 1)), w = textWidth(t, 2.6), go = ed.moved[m.id] || [0, 0];
+        var C = [cell.X(m.c[0]), cell.Y(m.c[1])], pts = m.pts.map(function (p) { return [cell.X(p[0]), cell.Y(p[1])]; }), t = (m.dia ? 'Dia ' : 'R ') + sizeText(m.r * (m.dia ? 2 : 1)), w = textWidth(t, 2.6), go = ed.moved[m.id] || [0, 0];
         function tipFor(e) { // the place on the curve that points at the text
           var a = [e[0] - C[0], e[1] - C[1]], l = Math.hypot(a[0], a[1]) || 1, best = null;
           for (var i = 0; i + 1 < pts.length; i++) for (var k = 0; k <= 1; k += 0.25) {
@@ -4787,7 +4803,7 @@ var TOUR = __TOUR_DATA__;
       }
 
       // ---------- the sheet on the screen ----------
-      var NS = 'http://www.w3.org/2000/svg', pages = [], mode = null, start_ = null, undoList = [], zoom_ = 1, sel = null, moved_ = false, pictures = {}; // sel: the size that is selected
+      var NS = 'http://www.w3.org/2000/svg', pages = [], mode = null, start_ = null, undoList = [], zoom_ = 1, sel = null, moved_ = false, miss = false, left_ = 0, pictures = {}; // sel: the size that is selected
       function node(n, a, parent) { var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; }
       function toSvg(o, g) {
         function f(v) { return Math.round(v * 1000) / 1000; }
@@ -4805,10 +4821,11 @@ var TOUR = __TOUR_DATA__;
         pages = compose();
         pages.forEach(function (p) {
           var s = node('svg', { viewBox: '0 0 ' + p.w + ' ' + p.h, 'class': 'paper' });
-          s.style.aspectRatio = p.w + ' / ' + p.h;
+          s.style.aspectRatio = p.w + ' / ' + p.h; p.red = null;
           var mine = [];
           p.dims.forEach(function (m) { mine = mine.concat(m.draw); });
           p.items.forEach(function (o) { if (mine.indexOf(o) < 0) toSvg(o, s); });
+          p.red = node('g', { 'class': 'red' }, s);
           p.dims.forEach(function (m) {
             var g = node('g', { 'class': 'dim' }, s);
             m.draw.forEach(function (o) { toSvg(o, g); });
@@ -4827,12 +4844,75 @@ var TOUR = __TOUR_DATA__;
         if (pages.length) thin(box, pages[0].svg.getBoundingClientRect().width / pages[0].w);
         if (!pages.length) box.innerHTML = '<p class="nothing">Choose at least one view.</p>';
         if (!here) sel = null;
-        sizeBar(here);
+        sizeBar(here); showMissing();
         $('sUndo').disabled = !undoList.length; $('sPdf').disabled = $('sPrint').disabled = !pages.length;
       }
       function redo() { $('sheetWait').classList.add('open'); setTimeout(function () { try { render(); } finally { $('sheetWait').classList.remove('open'); } }, 20); }
       function onPaper(e, s) { var m = s.getScreenCTM().inverse(); return [m.a * e.clientX + m.c * e.clientY + m.e, m.b * e.clientX + m.d * e.clientY + m.f, m.a]; }
-      function picking_() { return mode === 'add' || mode === 'radius'; }
+      function picking_() { return mode === 'add' || mode === 'radius' || mode === 'missing'; }
+      // ---------- lines without a size ----------
+      // A line has its size when it can be read from the paper: one size from end to end, or
+      // sizes in a row that add up to it. A size in one view counts for the other views of the
+      // same thing, and for the same place on its other half. A round line has it when its radius is written once.
+      function findMissing() {
+        var axes = {}, slants = {}, radii = {}, count = {}, n = 0;
+        function axis(c, k) { // the width, depth or height that a view shows; views of one length are the same one
+          var w = k ? (c.name === 'top' ? 'D' : 'H') : (/^(front|back|top)$/.test(c.name) ? 'W' : 'D'), l = c.hi[k] - c.lo[k];
+          if (c.v.profile) w = c.name + k;
+          return c.doc + '|' + w + '|' + Math.round(l * 4);
+        }
+        function known(c, k, a, b) { (axes[axis(c, k)] = axes[axis(c, k)] || []).push([Math.min(a, b) - c.lo[k], Math.max(a, b) - c.lo[k]]); }
+        pages.forEach(function (p) {
+          p.dims.forEach(function (d) {
+            var m = d.m, c = d.cell;
+            if (m.o === 'r') (radii[c.doc] = radii[c.doc] || []).push(m.r);
+            else if (m.o === 'h') known(c, 0, m.p ? m.p[0] : m.a, m.p ? m.q[0] : m.b);
+            else if (m.o === 'v') known(c, 1, m.p ? m.p[1] : m.a, m.p ? m.q[1] : m.b);
+            else (slants[c.doc] = slants[c.doc] || []).push([Math.abs(m.p[0] - m.q[0]), Math.abs(m.p[1] - m.q[1])]);
+          });
+        });
+        function reach(list, a, b, seen) { // from a to b along sizes in a row
+          if (Math.abs(a - b) < 0.07) return true;
+          return list.some(function (s, i) { if (seen[i] || Math.abs(s[0] - a) > 0.07 || s[1] > b + 0.07) return false; seen[i] = 1; return reach(list, s[1], b, seen); });
+        }
+        pages.forEach(function (p) {
+          p.miss = [];
+          p.cells.forEach(function (c) {
+            var S = snapsOf(c);
+            function add(o, key) { p.miss.push(o); key = c.doc + '|' + key; if (!count[key]) { count[key] = 1; n++; } }
+            S.lines.forEach(function (l) {
+              var dx = Math.abs(l.a[0] - l.b[0]), dy = Math.abs(l.a[1] - l.b[1]), k = dy < 0.1 ? 0 : dx < 0.1 ? 1 : 2;
+              if (l.l < 0.1) return;
+              if (k === 2) {
+                if (!(slants[c.doc] || []).some(function (s) { return Math.abs(s[0] - dx) < 0.07 && Math.abs(s[1] - dy) < 0.07; })) add({ kind: 'line', c: c, l: l }, 's' + Math.round(dx * 8) + '_' + Math.round(dy * 8));
+                return;
+              }
+              var list = axes[axis(c, k)] || [], a = Math.min(l.a[k], l.b[k]) - c.lo[k], b = Math.max(l.a[k], l.b[k]) - c.lo[k], all = c.hi[k] - c.lo[k];
+              if (a < -0.1 || b > all + 0.1) return; // the wall behind a detail
+              function has(a, b) { return reach(list, a, b, {}) || reach(list, all - b, all - a, {}); }
+              // between round corners: the size over the corners and the radius tell its length
+              var A = a, B = b;
+              S.arcs.forEach(function (o) {
+                if (o.full || [l.a, l.b].every(function (e) { return dist(e, o.pts[0]) > 0.15 && dist(e, o.pts[o.pts.length - 1]) > 0.15; })) return;
+                o.pts.forEach(function (q) { A = Math.min(A, q[k] - c.lo[k]); B = Math.max(B, q[k] - c.lo[k]); });
+              });
+              if (!has(a, b) && !has(A, B)) add({ kind: 'line', c: c, l: l }, axis(c, k) + Math.round(Math.min(a, all - b) * 8) + '_' + Math.round((b - a) * 8));
+            });
+            S.arcs.forEach(function (o) { if (!(radii[c.doc] || []).some(function (x) { return Math.abs(x - o.r) < 0.05; })) add({ kind: 'arc', c: c, arc: o }, 'r' + Math.round(o.r * 10)); });
+          });
+        });
+        return n;
+      }
+      function showMissing() {
+        pages.forEach(function (p) { p.red.innerHTML = ''; });
+        if (!miss || !pages.length) return;
+        left_ = findMissing();
+        pages.forEach(function (p) {
+          var d = p.miss.map(function (o) { return 'M' + (o.arc ? o.arc.pts : [o.l.a, o.l.b]).map(function (q) { return o.c.X(q[0]).toFixed(3) + ' ' + o.c.Y(q[1]).toFixed(3); }).join('L'); }).join('');
+          if (d) node('path', { d: d }, p.red);
+        });
+      }
+      function missText() { return left_ ? left_ + (left_ === 1 ? ' size' : ' sizes') + ' missing. ' + (TOUCH ? 'Press' : 'Click') + ' a red line to add it' : 'Every line has its size'; }
       // The round lines of a drawing. SketchUp draws a curve as short straight lines of one
       // length, which turn by the same angle, with their ends on a circle.
       function arcsIn(segs) {
@@ -4891,6 +4971,16 @@ var TOUR = __TOUR_DATA__;
       // The corner, else the line, nearest to a finger or mouse on the paper.
       function near(e, p, mm) { // mm: how far around it to look, on paper
         var q = onPaper(e, p.svg), reach = mm || (e.pointerType === 'mouse' ? 12 : 22) * q[2], best = null;
+        if (mode === 'missing') { // the red line there
+          (p.miss || []).forEach(function (o) {
+            var c = o.c, P = o.arc ? o.arc.pts : [o.l.a, o.l.b], x = c.lo[0] + (q[0] - c.x0) / c.k, y = c.lo[1] + (c.y1 - q[1]) / c.k;
+            for (var i = 0; i + 1 < P.length; i++) {
+              var s = P[i], dx = P[i + 1][0] - s[0], dy = P[i + 1][1] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy))), d = Math.hypot(s[0] + dx * t - x, s[1] + dy * t - y) * c.k;
+              if (d < reach && (!best || d < best.d)) best = { d: d, p: [s[0] + dx * t, s[1] + dy * t], c: c, kind: o.kind, l: o.l, arc: o.arc };
+            }
+          });
+          return best;
+        }
         if (mode === 'radius') { // the round line there
           p.cells.forEach(function (c) {
             if (q[0] < c.x0 - reach || q[0] > c.x1 + reach || q[1] < c.y0 - reach || q[1] > c.y1 + reach) return;
@@ -4975,10 +5065,10 @@ var TOUR = __TOUR_DATA__;
         return (c.v.snaps = { arcs: arcs, lines: lines, corners: Object.keys(corners).map(function (k) { return corners[k]; }) });
       }
       var NAMES = { corner: 'Corner', middle: 'Middle', square: '90\u00B0', line: 'Whole line', online: 'On the line' };
-      function lengthOf(a, b) { return paperSize(Math.hypot(a[0] - b[0], a[1] - b[1])); }
+      function lengthOf(a, b) { return sizeText(Math.hypot(a[0] - b[0], a[1] - b[1])); }
       // What the sign says: its name and the size that a click gives.
       function signText(q) {
-        if (q.arc) return 'R ' + paperSize(q.arc.r);
+        if (q.arc) return 'R ' + sizeText(q.arc.r);
         if (q.kind === 'line') return NAMES.line + '  ' + lengthOf(q.l.a, q.l.b);
         return NAMES[q.kind] + (start_ && start_.q.c === q.c ? '  ' + lengthOf(start_.q.p, q.p) : '');
       }
@@ -5015,11 +5105,12 @@ var TOUR = __TOUR_DATA__;
         node('text', { x: x + 6 * one, y: y + 15 * one, 'font-size': s, 'font-weight': 700, fill: '#fff' }, p.spot).textContent = t;
       }
       function addPoint(q, p) {
-        if (mode === 'radius') {
+        if (mode === 'missing' && !q) { say('No red line there. ' + left_ + ' missing'); return; }
+        if (mode === 'radius' || (q && q.arc)) {
           if (!q) { say('No round line there. Try the view where it looks round'); return; }
           var o = { o: 'r', c: q.arc.c, r: q.arc.r, full: q.arc.full, dia: false, pts: q.arc.pts, id: 'own' + Date.now() };
           if (there(q.c.key, function (m) { return m.o === 'r' && dist(m.c, o.c) < 0.05 && Math.abs(m.r - o.r) < 0.05; })) return;
-          remember(); editsOf(q.c.key).own.push(o); sel = { key: q.c.key, id: o.id }; render(); say(TOUCH ? 'Tap the next round line' : 'Click the next round line');
+          remember(); editsOf(q.c.key).own.push(o); sel = { key: q.c.key, id: o.id }; render(); say(mode === 'missing' ? missText() : TOUCH ? 'Tap the next round line' : 'Click the next round line');
           return;
         }
         if (!q) { say('No corner or line there. Try again'); return; }
@@ -5036,7 +5127,7 @@ var TOUR = __TOUR_DATA__;
         put({ o: dy <= Math.max(0.05, dx * near_) ? 'h' : dx <= Math.max(0.05, dy * near_) ? 'v' : 'a', p: a, q: b }, c);
         function put(m, c) {
           if (there(c.key, function (o) { return o.o === m.o && ((dist(o.p, m.p) < 0.05 && dist(o.q, m.q) < 0.05) || (dist(o.p, m.q) < 0.05 && dist(o.q, m.p) < 0.05)); })) return;
-          m.id = 'own' + Date.now(); remember(); editsOf(c.key).own.push(m); start_ = null; sel = { key: c.key, id: m.id }; render(); say(addText());
+          m.id = 'own' + Date.now(); remember(); editsOf(c.key).own.push(m); start_ = null; sel = { key: c.key, id: m.id }; render(); say(mode === 'missing' ? missText() : addText());
         }
       }
       function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
@@ -5063,7 +5154,11 @@ var TOUR = __TOUR_DATA__;
       }
       function tapPaper(e, p) {
         var touch = e.pointerType && e.pointerType !== 'mouse', m;
-        if (picking_()) { addPoint(near(e, p), p); return; }
+        if (picking_()) {
+          var q = near(e, p);
+          if (mode === 'missing' && !q && (m = dimAt(e, p, 8))) { pick(m); say(missText()); } else addPoint(q, p);
+          return;
+        }
         m = dimAt(e, p, touch ? 22 : 8);
         if (mode === 'remove') { if (m) dropSize(m); } else pick(m);
       }
@@ -5076,7 +5171,7 @@ var TOUR = __TOUR_DATA__;
         remember();
         var ed = editsOf(m.cell.key);
         if (/^own/.test(m.m.id)) ed.own = ed.own.filter(function (o) { return o.id !== m.m.id; }); else ed.gone[m.m.id] = 1;
-        render();
+        render(); if (mode === 'missing') say(missText());
       }
       // The bar of the selected size: which distance, and delete
       function sizeBar(m) {
@@ -5122,7 +5217,7 @@ var TOUR = __TOUR_DATA__;
           if (Math.hypot(f.clientX - x, f.clientY - y) > 8) far = true;
           now = look(f);
         }
-        function up(ev) { ev.preventDefault(); var quick = !far && Date.now() - began < 300; stop(); addPoint(now || (quick ? near(t, p) : null), p); }
+        function up(ev) { ev.preventDefault(); var quick = !far && Date.now() - began < 300; stop(); var hit = now || (quick ? near(t, p) : null), d = mode === 'missing' && !hit && quick && dimAt(t, p, 22); if (d) pick(d); else addPoint(hit, p); }
         function stop() { $('lens').classList.remove('open'); mark(p, null); s.removeEventListener('touchmove', move); s.removeEventListener('touchend', up); s.removeEventListener('touchcancel', stop); }
         s.addEventListener('touchmove', move, { passive: false }); s.addEventListener('touchend', up); s.addEventListener('touchcancel', stop);
       }
@@ -5167,13 +5262,15 @@ var TOUR = __TOUR_DATA__;
       function say(t) { $('sheetSay').textContent = t || ''; $('sheetSay').classList.toggle('open', !!t); }
       function tell(t, ms) { say(t); setTimeout(function () { if (!mode && $('sheetSay').textContent === t) say(''); }, ms); }
       function setMode(m) {
-        mode = mode === m ? null : m; start_ = null; if (pages.length) pick(null);
-        $('sAdd').classList.toggle('lit', mode === 'add'); $('sRadius').classList.toggle('lit', mode === 'radius'); $('sRemove').classList.toggle('lit', mode === 'remove');
+        mode = mode === m ? (miss ? 'missing' : null) : m; start_ = null; if (pages.length) pick(null);
+        $('sAdd').classList.toggle('lit', mode === 'add'); $('sRadius').classList.toggle('lit', mode === 'radius'); $('sMissing').classList.toggle('lit', miss); $('sRemove').classList.toggle('lit', mode === 'remove');
         document.body.classList.toggle('removing', mode === 'remove'); document.body.classList.toggle('adding', picking_());
         pages.forEach(function (o) { o.spot.innerHTML = ''; });
-        say(mode === 'add' ? addText() : mode === 'radius' ? (TOUCH ? 'Press, slide to the round line, then lift' : 'Click a round corner or curve') : mode === 'remove' ? 'Tap a size to remove it' : '');
+        showMissing();
+        say(mode === 'missing' ? missText() : mode === 'add' ? addText() : mode === 'radius' ? (TOUCH ? 'Press, slide to the round line, then lift' : 'Click a round corner or curve') : mode === 'remove' ? 'Tap a size to remove it' : '');
         if (mode && window.innerWidth < 900) options(false);
       }
+      function toggleMissing() { miss = !miss; mode = null; setMode(miss ? 'missing' : null); }
       function options(on) { $('options').classList.toggle('open', on); $('sOptions').classList.toggle('lit', on); if (zoom_ > 1) zoomTo(zoom_); }
       // While the section slider moves, only the section is drawn again.
       function follow() {
@@ -5212,6 +5309,10 @@ var TOUR = __TOUR_DATA__;
           }, 'Use the next side as the front'));
         }
         if (wl.length) views('wall', WALLVIEWS, its.length ? 'Views of walls' : 'Views');
+        head(box, 'Write sizes in'); g = group(box);
+        [['ft', 'Feet and inches'], ['in', 'Inches only']].forEach(function (k) { g.appendChild(chip(k[1], units === k[0], function () { setUnits(k[0], round); fillOptions(); redo(); })); });
+        head(box, 'Smallest part of an inch'); g = group(box);
+        [[1, '1"'], [0.5, '1/2"'], [0.25, '1/4"'], [0.125, '1/8"'], [0.0625, '1/16"']].forEach(function (k) { g.appendChild(chip(k[1], round === k[0], function () { setUnits(units, k[0]); fillOptions(); redo(); })); });
         head(box, 'Paper'); g = group(box);
         ['A4', 'A3'].forEach(function (p) { g.appendChild(chip(p, set.paper === p, function () { if (set.paper === p) return; set.paper = p; fillOptions(); redo(); })); });
         function layerChips(title, isOn, flip, fixedOnes) {
@@ -5226,10 +5327,10 @@ var TOUR = __TOUR_DATA__;
         if (!picks.length) return;
         keys = {}; sheetOpen = true; undoList = []; openSide(false);
         $('sheet').classList.add('open'); $('sheetTitle').textContent = picks.length === 1 ? picks[0].name : picks.length + ' selected';
-        zoomTo(1); fillOptions(); options(window.innerWidth >= 900); mode = null; sel = null; pages = []; pictures = {}; setMode(null); $('papers').innerHTML = ''; redo();
+        zoomTo(1); fillOptions(); options(window.innerWidth >= 900); mode = null; miss = false; sel = null; pages = []; pictures = {}; setMode(null); $('papers').innerHTML = ''; redo();
         tell('Tap a size to move or delete it', 5000);
       }
-      function closeSheet() { sheetOpen = false; setMode(null); $('sheet').classList.remove('open'); draw(); }
+      function closeSheet() { sheetOpen = false; miss = false; setMode(null); $('sheet').classList.remove('open'); draw(); }
       function fileName() { return (documents().map(function (d) { return d.title; }).slice(0, 2).join(', ') || 'Drawing').replace(/[^\w ,+-]/g, '') + ' ' + set.paper + '.pdf'; }
       function savePdf() {
         var url = URL.createObjectURL(makePdf(pages, $('sheetTitle').textContent)), a = document.createElement('a');
@@ -5274,9 +5375,12 @@ var TOUR = __TOUR_DATA__;
       function middle(e) { return [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2]; }
       function apart_(e) { return Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1; }
       $('paperBox').addEventListener('pointerdown', function (e) { // the mouse drags the paper
-        if (e.pointerType !== 'mouse' || picking_()) return;
-        var b = $('paperBox'), x = e.clientX + b.scrollLeft, y = e.clientY + b.scrollTop;
-        function move(ev) { b.scrollLeft = x - ev.clientX; b.scrollTop = y - ev.clientY; }
+        if (e.pointerType !== 'mouse') return;
+        var b = $('paperBox'), x = e.clientX + b.scrollLeft, y = e.clientY + b.scrollTop, go = !picking_();
+        function move(ev) {
+          if (!go && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
+          if (!go) { go = moved_ = true; }
+          b.scrollLeft = x - ev.clientX; b.scrollTop = y - ev.clientY; }
         function end() { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); }
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', end);
       });
@@ -5294,11 +5398,12 @@ var TOUR = __TOUR_DATA__;
       $('sAdd').onclick = function () { setMode('add'); };
       $('sheetFit').onclick = function () { zoomTo(1); };
       $('sRadius').onclick = function () { setMode('radius'); };
+      $('sMissing').onclick = toggleMissing;
       $('sRemove').onclick = function () { setMode('remove'); };
-      $('sUndo').onclick = function () { if (undoList.length) { edits = JSON.parse(undoList.pop()); render(); } };
+      $('sUndo').onclick = function () { if (undoList.length) { edits = JSON.parse(undoList.pop()); render(); if (mode === 'missing') say(missText()); } };
       $('sPdf').onclick = savePdf; $('sPrint').onclick = printIt;
       return { active: function () { return choosing; }, open: function () { return sheetOpen; }, tap: tapAt, overlay: overlay, toggle: function () { choose(!choosing); }, stop: function () { choose(false); },
-               escape: function () { if (sheetOpen) { if (mode) setMode(null); else if (sel) pick(null); else closeSheet(); } else choose(false); } };
+               escape: function () { if (sheetOpen) { if (mode === 'missing') toggleMissing(); else if (mode) setMode(null); else if (sel) pick(null); else closeSheet(); } else choose(false); } };
     }
 
     $('title').textContent = T.title || 'Contractor tour';
