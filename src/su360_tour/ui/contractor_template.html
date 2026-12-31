@@ -201,7 +201,6 @@
   .paper { display: block; width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); margin: 0 auto 14px; font-family: Arial, Helvetica, sans-serif; user-select: none; -webkit-user-select: none; }
   @media (min-width: 900px) { .paper { max-width: 1500px; } }
   .zoomed .paper { max-width: none; }
-  .slow.quick image { visibility: hidden; }
   #sheetFit { position: fixed; right: 26px; top: 70px; display: none; height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(20, 24, 30, .88); color: #fff; font: 600 13.5px "Segoe UI", Roboto, Arial, sans-serif; cursor: pointer; }
   #sheetFit.open { display: block; }
   .dim { cursor: move; }
@@ -4252,6 +4251,7 @@ var TOUR = __TOUR_DATA__;
         waiting.push([it, img]);
         if (!busy) { busy = true; setTimeout(next, 30); }
         function next() {
+          if (sheetOpen) { setTimeout(next, 400); return; } // not while a drawing is open
           var o = waiting.shift();
           if (!o) { busy = false; draw(); return; }
           if (!o[0].thumb) o[0].thumb = photo(o[0].has, frontOf([o[0]]), bounds(o[0].list, frame(frontOf([o[0]]), 'front')), 216, 162, 0.8).src;
@@ -5258,9 +5258,6 @@ var TOUR = __TOUR_DATA__;
         if (at) { var n = at.p.getBoundingClientRect(); b.scrollLeft += n.left + at.x * n.width - x; b.scrollTop += n.top + at.y * n.height - y; }
         $('sheetFit').classList.toggle('open', zoom_ > 1);
         thin($('papers'), base * zoom_ / W);
-        var t0 = performance.now(); // on a slow computer the 3D picture waits until the zoom stands still
-        requestAnimationFrame(function () { setTimeout(function () { if (performance.now() - t0 > 90) $('papers').classList.add('slow'); }); });
-        $('papers').classList.add('quick'); clearTimeout(zoomTo.timer); zoomTo.timer = setTimeout(function () { $('papers').classList.remove('quick'); }, 250);
       }
       function thin(box, px) { box.style.setProperty('--t', Math.min(1, 1.5 / (0.2 * px)).toFixed(4)); } // lines stay thin on the screen when the paper is made larger
       var fingers = {}, spread = null;
