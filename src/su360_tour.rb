@@ -6,7 +6,7 @@ require 'extensions.rb'
 
 module SU360Tour
   PLUGIN_NAME    = '360 Tour Builder'.freeze
-  PLUGIN_VERSION = '0.10.1'.freeze
+  PLUGIN_VERSION = '0.10.2'.freeze
   PLUGIN_DIR     = File.join(File.dirname(__FILE__), 'su360_tour').freeze
 
   # Runs once per SketchUp session, also when an update reloads this file.

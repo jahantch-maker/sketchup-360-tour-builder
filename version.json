@@ -1,6 +1,6 @@
 {
-  "version": "0.10.1",
+  "version": "0.10.2",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 172389,
-  "notes": "Fix: a building whose outer group is on a furniture layer no longer counts as one piece of furniture, so walls and claddings can be tapped again. Wall claddings are now in the list of the Drawings too."
+  "size": 172375,
+  "notes": "Every main group is one block in the tour, whatever layers the groups inside it are on. Use Split into parts in the sorting window if you want the pieces apart."
 }
