@@ -220,6 +220,7 @@
   #lens.open { display: block; }
   #lens.hit { border-color: #12a150; }
   #lens svg { position: absolute; left: -3px; top: -3px; width: 150px; height: 150px; }
+  #lens b { position: absolute; left: 50%; bottom: 27px; transform: translateX(-50%); padding: 2px 7px; border-radius: 5px; background: #15191f; color: #fff; font-size: 11px; white-space: pre; }
   #lens i::before, #lens i::after { content: ""; position: absolute; background: rgba(224, 43, 43, .75); }
   #lens i::before { left: 71px; top: 58px; width: 1.5px; height: 27px; }
   #lens i::after { left: 58px; top: 71px; width: 27px; height: 1.5px; }
@@ -4613,7 +4614,7 @@ var TOUR = __TOUR_DATA__;
           }
           function X(x) { return c.x + (x - v.lo[0]) * c.k; }
           function Y(y) { return c.y - (y - v.lo[1]) * c.k; }
-          var cell = { x0: c.x, x1: c.x + c.w, y0: c.y - c.h, y1: c.y, X: X, Y: Y, k: c.k, lo: v.lo, hi: v.hi, key: d.key + '|' + c.name, segs: v.segs.concat(v.cut ? v.cut.edge : []) };
+          var cell = { x0: c.x, x1: c.x + c.w, y0: c.y - c.h, y1: c.y, X: X, Y: Y, k: c.k, lo: v.lo, hi: v.hi, key: d.key + '|' + c.name, segs: v.segs.concat(v.cut ? v.cut.edge : []), v: v };
           page.cells.push(cell);
           if (v.border) put({ k: 'line', w: 0.32, d: [[c.x, c.y, c.x + c.w, c.y], [c.x + c.w, c.y, c.x + c.w, c.y - c.h], [c.x + c.w, c.y - c.h, c.x, c.y - c.h], [c.x, c.y - c.h, c.x, c.y]] });
           if (v.segs.length) put({ k: 'line', w: 0.2, d: v.segs.map(function (s) { return [X(s[0]), Y(s[1]), X(s[2]), Y(s[3])]; }) });
@@ -4855,7 +4856,7 @@ var TOUR = __TOUR_DATA__;
           var P = best.pts, n = P.length, closed = long(P[0], P[n - 1]) < 0.05, c = circle(P[0], P[Math.round((n - 1) / 3)], P[Math.round((n - 1) * 2 / 3)]);
           if (!c || P.some(function (p) { return Math.abs(long(p, c.c) - c.r) > c.r * 0.012 + 0.015; })) return;
           best.ids.forEach(function (k) { used[k] = 1; });
-          out.push({ pts: P, c: c.c, r: c.r, full: closed });
+          out.push({ pts: P, ids: best.ids, c: c.c, r: c.r, full: closed });
         });
         return out;
       }
@@ -4873,7 +4874,7 @@ var TOUR = __TOUR_DATA__;
           p.cells.forEach(function (c) {
             if (q[0] < c.x0 - reach || q[0] > c.x1 + reach || q[1] < c.y0 - reach || q[1] > c.y1 + reach) return;
             var x = c.lo[0] + (q[0] - c.x0) / c.k, y = c.lo[1] + (c.y1 - q[1]) / c.k;
-            (c.arcs = c.arcs || arcsIn(c.segs)).forEach(function (a) {
+            snapsOf(c).arcs.forEach(function (a) {
               for (var i = 0; i + 1 < a.pts.length; i++) {
                 var s = a.pts[i], dx = a.pts[i + 1][0] - s[0], dy = a.pts[i + 1][1] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy))), d = Math.hypot(s[0] + dx * t - x, s[1] + dy * t - y);
                 if (d < reach / c.k && (!best || d < best.d)) best = { d: d, p: [s[0] + dx * t, s[1] + dy * t], c: c, arc: a };
@@ -4884,24 +4885,113 @@ var TOUR = __TOUR_DATA__;
         }
         p.cells.forEach(function (c) {
           if (q[0] < c.x0 - reach || q[0] > c.x1 + reach || q[1] < c.y0 - reach || q[1] > c.y1 + reach) return;
-          var x = c.lo[0] + (q[0] - c.x0) / c.k, y = c.lo[1] + (c.y1 - q[1]) / c.k, r = reach / c.k;
-          c.segs.forEach(function (s) {
-            [[s[0], s[1]], [s[2], s[3]], [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]].forEach(function (a, k) { var d = Math.hypot(a[0] - x, a[1] - y) + (k === 2 ? r * 0.25 : 0); if (d < r && (!best || d < best.d)) best = { d: d, p: a, c: c, s: s }; });
+          var x = c.lo[0] + (q[0] - c.x0) / c.k, y = c.lo[1] + (c.y1 - q[1]) / c.k, r = reach / c.k, S = snapsOf(c), from = start_ && start_.page === p && start_.q.c === c ? start_.q.p : null, part = from ? 0.45 : 0.22, spot = null, line = null;
+          function point(a, kind, most, less) {
+            var d = Math.hypot(a[0] - x, a[1] - y);
+            if (d < Math.min(r, most) * (less || 1) && (!spot || d < spot.d)) spot = { d: d, p: a, c: c, kind: kind };
+          }
+          S.corners.forEach(function (o) { point(o.p, 'corner', o.l * part); });
+          S.lines.forEach(function (l) {
+            var dx = l.b[0] - l.a[0], dy = l.b[1] - l.a[1], t = ((x - l.a[0]) * dx + (y - l.a[1]) * dy) / (l.l * l.l), h = Math.max(0, Math.min(1, t)), a = [l.a[0] + dx * h, l.a[1] + dy * h], d = Math.hypot(a[0] - x, a[1] - y);
+            if (d >= r) return;
+            point([l.a[0] + dx / 2, l.a[1] + dy / 2], 'middle', l.l * (from ? 0.3 : 0.12), 0.8);
+            if (from) { // where a square line from the first point meets this one
+              var f = ((from[0] - l.a[0]) * dx + (from[1] - l.a[1]) * dy) / (l.l * l.l), F = [l.a[0] + dx * f, l.a[1] + dy * f];
+              if (f > -0.001 && f < 1.001 && Math.hypot(F[0] - from[0], F[1] - from[1]) > 0.1) { point(F, 'square', 1e9); if (spot && spot.p === F) spot.l = l; }
+            }
+            if (!line || d < line.d - 0.02 || (d < line.d + 0.02 && l.l > line.l.l)) line = { d: d, p: a, c: c, kind: from ? 'online' : 'line', l: l };
           });
-          if (best) return;
-          c.segs.forEach(function (s) {
-            var dx = s[2] - s[0], dy = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy))), a = [s[0] + dx * t, s[1] + dy * t], d = Math.hypot(a[0] - x, a[1] - y);
-            if (d < r && (!best || d < best.d)) best = { d: d, p: a, c: c, s: s };
+          S.arcs.forEach(function (o) {
+            for (var i = 0; i + 1 < o.pts.length; i++) {
+              var s = o.pts[i], dx = o.pts[i + 1][0] - s[0], dy = o.pts[i + 1][1] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy))), a = [s[0] + dx * t, s[1] + dy * t], d = Math.hypot(a[0] - x, a[1] - y);
+              if (d < r && (!line || d < line.d)) line = { d: d, p: a, c: c, kind: 'online' };
+            }
           });
+          spot = spot || line;
+          if (spot && (!best || spot.d < best.d)) best = spot;
         });
         return best;
       }
-      function mark(p, q) {
+      // What can be picked in a drawing: its round lines, its straight lines each in one piece, and the corners.
+      function snapsOf(c) {
+        if (c.v.snaps) return c.v.snaps;
+        var segs = c.segs, arcs = arcsIn(segs), round_ = {}, groups = {}, lines = [], corners = {}, O = [(c.lo[0] + c.hi[0]) / 2, (c.lo[1] + c.hi[1]) / 2];
+        arcs.forEach(function (a) { a.ids.forEach(function (i) { round_[i] = 1; }); });
+        segs.forEach(function (s, i) {
+          if (round_[i]) return;
+          var dx = s[2] - s[0], dy = s[3] - s[1], l = Math.hypot(dx, dy), t = Math.atan2(dy, dx), g = null;
+          if (l < 0.02) return;
+          if (t < -0.01) t += Math.PI; if (t > Math.PI - 0.01) t -= Math.PI;
+          var u_ = [Math.cos(t), Math.sin(t)], off = (s[1] - O[1]) * u_[0] - (s[0] - O[0]) * u_[1], A = Math.round(t / 0.01), B = Math.round(off / 0.1);
+          for (var a = -1; a < 2 && !g; a++) for (var b = -1; b < 2 && !g; b++) (groups[(A + a) + ',' + (B + b)] || []).some(function (o) {
+            var e = [0, 2].every(function (k) { return Math.abs((s[k + 1] - O[1]) * o.u[0] - (s[k] - O[0]) * o.u[1] - o.off) < 0.04; });
+            if (e) g = o;
+            return e;
+          });
+          if (!g) { g = { u: u_, off: off, parts: [] }; (groups[A + ',' + B] = groups[A + ',' + B] || []).push(g); }
+          var p = [(s[0] - O[0]) * g.u[0] + (s[1] - O[1]) * g.u[1], (s[2] - O[0]) * g.u[0] + (s[3] - O[1]) * g.u[1]];
+          g.parts.push([Math.min(p[0], p[1]), Math.max(p[0], p[1])]);
+        });
+        function corner(p, l, u_) { // u_: the direction of the line that comes here
+          var k = Math.round(p[0] * 20) + ',' + Math.round(p[1] * 20), o = corners[k] = corners[k] || { p: p, l: 0, u: u_, end: false };
+          o.l = Math.max(o.l, l);
+          return o;
+        }
+        Object.keys(groups).forEach(function (k) {
+          groups[k].forEach(function (g) {
+            var now = null;
+            function done() {
+              if (!now || now[1] - now[0] < 0.05) return;
+              var P = now.map(function (t) { return [O[0] + g.u[0] * t - g.u[1] * g.off, O[1] + g.u[1] * t + g.u[0] * g.off]; }), l = now[1] - now[0];
+              lines.push({ a: P[0], b: P[1], l: l });
+              corner(P[0], l, g.u); corner(P[1], l, g.u);
+            }
+            g.parts.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (p) { if (now && p[0] <= now[1] + 0.05) now[1] = Math.max(now[1], p[1]); else { done(); now = p.slice(); } });
+            done();
+          });
+        });
+        arcs.forEach(function (a) { if (!a.full) [a.pts[0], a.pts[a.pts.length - 1]].forEach(function (p) { corner(p, a.r, [0, 0]); }); });
+        return (c.v.snaps = { arcs: arcs, lines: lines, corners: Object.keys(corners).map(function (k) { return corners[k]; }) });
+      }
+      var NAMES = { corner: 'Corner', middle: 'Middle', square: '90\u00B0', line: 'Whole line', online: 'On the line' };
+      function lengthOf(a, b) { return paperSize(Math.hypot(a[0] - b[0], a[1] - b[1])); }
+      // What the sign says: its name and the size that a click gives.
+      function signText(q) {
+        if (q.arc) return 'R ' + paperSize(q.arc.r);
+        if (q.kind === 'line') return NAMES.line + '  ' + lengthOf(q.l.a, q.l.b);
+        return NAMES[q.kind] + (start_ && start_.q.c === q.c ? '  ' + lengthOf(start_.q.p, q.p) : '');
+      }
+      // The signs of AutoCAD: a square on a corner, a triangle on a middle, a right angle where a
+      // line arrives square, an hourglass anywhere else on a line. one: the size of a pixel
+      function sign(g, q, one, color) {
+        function at(p) { return [q.c.X(p[0]), q.c.Y(p[1])]; }
+        function path(list, w, shut, c, more) { node('path', Object.assign({ d: 'M' + list.map(function (p) { return p[0] + ' ' + p[1]; }).join('L') + (shut ? 'Z' : ''), fill: 'none', stroke: c || color, 'stroke-width': w * one, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, more || {}), g); }
+        function box(p) { var r = 6 * one; path([[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]], 2.4, true); }
+        if (q.arc) { path(q.arc.pts.map(at), 5, false, 'rgba(18, 161, 80, .75)'); return; }
+        if (q.kind === 'line') { path([at(q.l.a), at(q.l.b)], 5, false, 'rgba(18, 161, 80, .75)'); box(at(q.l.a)); box(at(q.l.b)); return; }
+        var p = at(q.p), r = 7.5 * one;
+        if (q.kind === 'corner') box(p);
+        else if (q.kind === 'middle') path([[p[0], p[1] - r], [p[0] + r, p[1] + r * 0.75], [p[0] - r, p[1] + r * 0.75]], 2.4, true);
+        else if (q.kind === 'square') { path([[p[0] - r, p[1] - r], [p[0] - r, p[1] + r], [p[0] + r, p[1] + r]], 2.4); path([[p[0] - r, p[1]], [p[0], p[1]], [p[0], p[1] + r]], 2.4); }
+        else path([[p[0] - r * 0.8, p[1] - r * 0.8], [p[0] + r * 0.8, p[1] - r * 0.8], [p[0] - r * 0.8, p[1] + r * 0.8], [p[0] + r * 0.8, p[1] + r * 0.8]], 2.2, true);
+      }
+      function signs(g, p, q, one) {
+        var a = start_ && start_.page === p ? start_.q : null;
+        if (a && q && q.c === a.c) node('path', { d: 'M' + a.c.X(a.p[0]) + ' ' + a.c.Y(a.p[1]) + 'L' + q.c.X(q.p[0]) + ' ' + q.c.Y(q.p[1]), fill: 'none', stroke: '#e02b2b', 'stroke-width': 1.2 * one, 'stroke-dasharray': 5 * one + ' ' + 4 * one }, g);
+        if (a) sign(g, a, one, '#e02b2b');
+        if (q) sign(g, q, one, '#12a150');
+      }
+      function mark(p, q, silent) {
         pages.forEach(function (o) { o.spot.innerHTML = ''; });
-        var r = 7 * p.svg.getScreenCTM().inverse().a;
-        [start_ && start_.page === p && start_.q, q].forEach(function (a, i) {
-          if (a && a.arc) node('path', { d: 'M' + a.arc.pts.map(function (q) { return a.c.X(q[0]) + ' ' + a.c.Y(q[1]); }).join('L'), fill: 'none', stroke: 'rgba(18, 161, 80, .75)', 'stroke-width': r * 0.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, p.spot);
-          else if (a) node('circle', { cx: a.c.X(a.p[0]), cy: a.c.Y(a.p[1]), r: r, fill: 'none', stroke: i ? '#12a150' : '#e02b2b', 'stroke-width': r / 3 }, p.spot); });
+        var one = p.svg.getScreenCTM().inverse().a;
+        signs(p.spot, p, q, one);
+        if (!q || silent) return;
+        var x = q.c.X(q.p[0]), y = q.c.Y(q.p[1]), t = signText(q), s = 12.5 * one, w = textWidth(t, s) + 12 * one, h = 21 * one; // its name beside it
+        x += 13 * one; y += 13 * one;
+        if (x + w > p.w) x -= w + 26 * one;
+        if (y + h > p.h) y -= h + 26 * one;
+        node('rect', { x: x, y: y, width: w, height: h, rx: 4 * one, fill: '#15191f' }, p.spot);
+        node('text', { x: x + 6 * one, y: y + 15 * one, 'font-size': s, 'font-weight': 700, fill: '#fff' }, p.spot).textContent = t;
       }
       function addPoint(q, p) {
         if (mode === 'radius') {
@@ -4911,13 +5001,20 @@ var TOUR = __TOUR_DATA__;
           return;
         }
         if (!q) { say('No corner or line there. Try again'); return; }
+        if (q.kind === 'line') { // the whole line at once
+          var L = q.l, lx = Math.abs(L.a[0] - L.b[0]), ly = Math.abs(L.a[1] - L.b[1]);
+          put({ o: ly < 0.1 ? 'h' : lx < 0.1 ? 'v' : 'a', p: L.a, q: L.b }, q.c);
+          return;
+        }
         if (!start_ || start_.page !== p || start_.q.c !== q.c) { start_ = { page: p, q: q }; pick(null); mark(p, null); say(TOUCH ? 'Now the second point, the same way' : 'Now click the second point'); return; }
         var a = start_.q.p, b = q.p, dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]), c = q.c;
         if (Math.hypot(dx, dy) < 0.1) return;
         // nearly level or upright is meant so; anything else is measured straight, and can be changed in the bar
-        var m = { o: dy < dx * 0.12 ? 'h' : dx < dy * 0.12 ? 'v' : 'a', p: a, q: b, id: 'own' + Date.now() };
-        remember(); editsOf(c.key).own.push(m); start_ = null; sel = { key: c.key, id: m.id }; render(); say('Tap two points for the next size');
+        var near_ = q.kind === 'square' ? 0 : 0.12;
+        put({ o: dy <= Math.max(0.05, dx * near_) ? 'h' : dx <= Math.max(0.05, dy * near_) ? 'v' : 'a', p: a, q: b }, c);
+        function put(m, c) { m.id = 'own' + Date.now(); remember(); editsOf(c.key).own.push(m); start_ = null; sel = { key: c.key, id: m.id }; render(); say(addText()); }
       }
+      function addText() { return TOUCH ? 'Press a line, or a corner and then a second point' : 'Click a line, or click two points'; }
       var TOUCH = window.matchMedia && matchMedia('(pointer: coarse)').matches;
       // The size at a place of the paper; reach: pixels around it
       function dimAt(e, p, reach) {
@@ -4982,7 +5079,7 @@ var TOUR = __TOUR_DATA__;
         now = look(t);
         function look(f) {
           var px = 1 / onPaper(f, s)[2], z = Math.max(5, px * 1.8), q = near(f, p, 24 / z);
-          mark(p, q); loupe(f, p, z, q);
+          mark(p, q, true); loupe(f, p, z, q);
           return q;
         }
         function move(ev) {
@@ -4999,10 +5096,10 @@ var TOUR = __TOUR_DATA__;
         var box = $('lens'), R = 75, at = onPaper(f, p.svg), c = box.firstChild;
         if (!box.classList.contains('open') || !c) {
           box.innerHTML = ''; c = p.svg.cloneNode(true); c.removeAttribute('style'); c.setAttribute('class', '');
-          box.appendChild(c); box.classList.add('open'); box.insertAdjacentHTML('beforeend', '<i></i>');
+          box.appendChild(c); box.classList.add('open'); box.insertAdjacentHTML('beforeend', '<i></i><b></b>');
         }
-        c.replaceChild(p.spot.cloneNode(true), c.lastChild);
-        [].forEach.call(c.lastChild.childNodes, function (o) { if (o.tagName === 'circle') o.setAttribute('r', 9 / z); o.setAttribute('stroke-width', (o.tagName === 'circle' ? 3 : 6) / z); });
+        c.lastChild.innerHTML = ''; signs(c.lastChild, p, q, 1.25 / z);
+        box.lastChild.textContent = q ? signText(q) : ''; box.lastChild.style.display = q ? '' : 'none';
         c.setAttribute('viewBox', [at[0] - R / z, at[1] - R / z, 2 * R / z, 2 * R / z].join(' '));
         box.classList.toggle('hit', !!q);
         var x = f.clientX, y = f.clientY - 125;
@@ -5039,7 +5136,7 @@ var TOUR = __TOUR_DATA__;
         $('sAdd').classList.toggle('lit', mode === 'add'); $('sRadius').classList.toggle('lit', mode === 'radius'); $('sRemove').classList.toggle('lit', mode === 'remove');
         document.body.classList.toggle('removing', mode === 'remove'); document.body.classList.toggle('adding', picking_());
         pages.forEach(function (o) { o.spot.innerHTML = ''; });
-        say(mode === 'add' ? (TOUCH ? 'Press, slide to the corner, then lift' : 'Click two points to add a size') : mode === 'radius' ? (TOUCH ? 'Press, slide to the round line, then lift' : 'Click a round corner or curve') : mode === 'remove' ? 'Tap a size to remove it' : '');
+        say(mode === 'add' ? addText() : mode === 'radius' ? (TOUCH ? 'Press, slide to the round line, then lift' : 'Click a round corner or curve') : mode === 'remove' ? 'Tap a size to remove it' : '');
         if (mode && window.innerWidth < 900) options(false);
       }
       function options(on) { $('options').classList.toggle('open', on); $('sOptions').classList.toggle('lit', on); }
