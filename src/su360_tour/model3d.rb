@@ -22,8 +22,10 @@ module SU360Tour
     class Exporter
       attr_reader :materials
 
-      def initialize(model)
+      # sorting: a Sorter::Scan, tells what stays out and gets the place of every thing.
+      def initialize(model, sorting = nil)
         @model = model
+        @sorting = sorting
         @materials = []     # Sketchup::Material, in export order
         @mat_index = {}
         @defs = []          # { entities:, prims:, edges: }
@@ -34,7 +36,7 @@ module SU360Tour
         @tag_on = {}
         @blob = ''.b
         @image_defs = image_definitions
-        walk(:model, model.entities, Geom::Transformation.new, INHERIT, -1, -1)
+        walk(:model, model.entities, Geom::Transformation.new, INHERIT, -1, -1, [])
         @total = @defs.map { |d| d[:entities].length }.inject(0, :+)
         @done = 0
         @current = 0
@@ -119,7 +121,7 @@ module SU360Tour
         end
       end
 
-      def walk(key, entities, matrix, material, pivot, parent)
+      def walk(key, entities, matrix, material, pivot, parent, path)
         unless @def_index[key]
           @def_index[key] = @defs.size
           @defs << { entities: entities, prims: [], edges: nil, open: {}, inherits_texture: false }
@@ -129,13 +131,16 @@ module SU360Tour
         @defs[index][:inherits_texture] ||= material != INHERIT && !@materials[material].texture.nil?
         me = @instances.size
         @instances << [index, matrix_array(matrix), material, pivot, parent]
+        @sorting.place(path, me) if @sorting && !path.empty?
         @children[key].each do |e|
+          way = path + [e]
+          next if @sorting && @sorting.leave_out?(way)
           d = definition_of(e)
           tr = matrix * e.transformation
           mat = e.material ? material_index(e.material) : material
           piv = pivot
           piv = add_pivot(tr) if piv == -1 && d.behavior.always_face_camera?
-          walk(d, d.entities, tr, mat, piv, me)
+          walk(d, d.entities, tr, mat, piv, me, way)
         end
       end
 
@@ -273,6 +278,7 @@ module SU360Tour
           (@defs[index][:dims] || []).each do |points|
             tr = Geom::Transformation.new(matrix)
             out = points.first(4).map { |p| p.transform(tr).to_a.map { |v| v.to_f.round(3) } }
+            next if @sorting && @sorting.far?(out)
             list << { a: out[0], b: out[1], p: out[2], q: out[3], t: points[4] }
           end
         end

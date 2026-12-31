@@ -12,6 +12,7 @@ require File.join(SU360Tour::PLUGIN_DIR, 'updater')
 require File.join(SU360Tour::PLUGIN_DIR, 'tour')
 require File.join(SU360Tour::PLUGIN_DIR, 'passes')
 require File.join(SU360Tour::PLUGIN_DIR, 'model3d')
+require File.join(SU360Tour::PLUGIN_DIR, 'sorter')
 
 module SU360Tour
   module App
@@ -50,6 +51,7 @@ module SU360Tour
     end
 
     def close_panel
+      Sorter.close
       @dialog.close if @dialog && @dialog.visible?
       @dialog = nil
     end
@@ -528,6 +530,15 @@ module SU360Tour
       return UI.messagebox('Tick at least one scene first.') if names.empty?
       names = scenes_inside(model, names)
       return if names.empty?
+      # Inside an open group SketchUp reports positions differently.
+      nil while model.active_path && model.close_active
+      js_call('updateStatus', { text: 'Sort your groups in the new window, then press Save the tour.' })
+      Sorter.open(model, tour_points(names)) { save_contractor(model, names) }
+    end
+
+    # The groups are sorted: now the file.
+    def save_contractor(model, names)
+      raise 'Another model was opened. Please start again.' unless Sketchup.active_model == model
       file = UI.savepanel('Save the contractor tour', @last_dir || model_dir, "#{safe_file(model_title)} - Contractor Tour.html")
       return unless file
       file = file.tr('\\', '/')
@@ -539,7 +550,8 @@ module SU360Tour
       js_call('contractorStarted', {})
       SU360Tour.later(0.1) do
         guard do
-          job[:export] = Model3D::Exporter.new(model)
+          job[:sorting] = Sorter::Scan.new(model, tour_points(names))
+          job[:export] = Model3D::Exporter.new(model, job[:sorting])
           contractor_geometry(job)
         end
       end
@@ -622,11 +634,19 @@ module SU360Tour
       tour[:title] = model_title
       tour[:standardHeight] = contractor_eye_height
       tour[:model] = job[:export].result(job[:images])
+      model_operation(job[:model]) { tour[:model].merge!(job[:sorting].tour_data) }
       write_html(job[:file], JSON.generate(tour), 'contractor_template.html')
       @last_dir = File.dirname(job[:file])
       @contractor = nil
       js_call('contractorSaved', { html: job[:file], mb: (File.size(job[:file]) / 1_048_576.0).round(1) })
       open_file(job[:file])
+    end
+
+    # The numbers of the furniture are kept in the model.
+    def model_operation(model)
+      model.start_operation('Number the furniture', true)
+      yield
+      model.commit_operation
     end
 
     # Starting height in inches: the panel's eye height if it was set, else 5'6".

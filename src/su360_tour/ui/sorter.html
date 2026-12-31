@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sort for the contractor tour</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 13px "Segoe UI", Arial, sans-serif; color: #1d2530; background: #f4f5f7; }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  button, select, input { font: inherit; }
+  button { padding: 7px 12px; border: 1px solid #b8bec8; background: #fff; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #eef3ff; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.main { background: #1f7a3f; border-color: #1f7a3f; color: #fff; font-weight: 600; padding: 9px 18px; }
+  button.main:hover { background: #18632f; }
+  header { padding: 12px 16px; background: #1f2a36; color: #fff; }
+  header b { font-size: 15px; }
+  header div { opacity: .85; margin-top: 3px; }
+  #notes { background: #fff8e1; border-bottom: 1px solid #f0dfa0; }
+  #notes div { display: flex; align-items: center; gap: 10px; padding: 7px 16px; }
+  #notes div + div { border-top: 1px solid #f3e8c4; }
+  #notes span { flex: 1; }
+  #notes button { padding: 4px 10px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #cats { width: 290px; overflow: auto; background: #fff; border-right: 1px solid #d5d9e0; padding: 12px; }
+  h2 { font-size: 12px; font-weight: 600; color: #5a6675; margin: 4px 0 7px; }
+  .types { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+  .types .lit { background: #1f2a36; color: #fff; border-color: #1f2a36; }
+  .cat { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: 6px; cursor: pointer; }
+  .cat:hover { background: #f0f3f8; }
+  .cat.lit { background: #e2ebfa; font-weight: 600; }
+  .cat span { flex: 1; }
+  .cat i { font-style: normal; color: #6b7683; }
+  .cat.none { background: #fdeaea; color: #a32020; }
+  .cat.none.lit { background: #f8cfcf; }
+  .cat.off span, .cat.off i { opacity: .45; }
+  .cat input { width: 16px; height: 16px; margin: 0; }
+  #add { width: 100%; margin-top: 10px; }
+  #new { display: none; margin-top: 10px; padding: 10px; background: #f4f6f9; border-radius: 6px; }
+  #new.open { display: block; }
+  #new input, #new select { width: 100%; padding: 6px; margin-bottom: 7px; border: 1px solid #b8bec8; border-radius: 5px; }
+  #right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #tools { display: flex; gap: 8px; align-items: center; padding: 10px 14px; background: #fff; border-bottom: 1px solid #e1e4ea; flex-wrap: wrap; }
+  #tools select { padding: 7px; border: 1px solid #b8bec8; border-radius: 6px; }
+  #count { min-width: 82px; font-weight: 600; }
+  #list { flex: 1; overflow: auto; }
+  .empty { padding: 30px; text-align: center; color: #6b7683; line-height: 1.6; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid #e8ebf0; background: #fff; cursor: pointer; }
+  .row:hover { background: #f7f9fd; }
+  .row.on { background: #e2ebfa; }
+  .row input { width: 16px; height: 16px; margin: 0; pointer-events: none; }
+  .row .t { flex: 1; min-width: 0; }
+  .row b { font-weight: 600; }
+  .row small { display: block; color: #6b7683; font-size: 12px; margin-top: 1px; }
+  .row em { font-style: normal; color: #a65500; }
+  .row u { text-decoration: none; background: #dff3e6; color: #1f7a3f; border-radius: 8px; padding: 0 7px; font-size: 11.5px; margin-left: 6px; }
+  .row button { padding: 4px 10px; }
+  footer { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #fff; border-top: 1px solid #d5d9e0; }
+  footer label { flex: 1; display: flex; align-items: center; gap: 7px; }
+  #say { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); max-width: 80%; background: #1f2a36; color: #fff; padding: 10px 16px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><b>Sort your groups for the drawings</b><div id="rooms">Looking at your model&hellip;</div></header>
+  <div id="notes"></div>
+  <main>
+    <section id="cats">
+      <h2>This tour is for</h2>
+      <div class="types" id="types"></div>
+      <h2>Layers in the tour (untick to leave out)</h2>
+      <div id="catList"></div>
+      <button id="add">+ New layer</button>
+      <div id="new">
+        <input id="newName" maxlength="30" placeholder="Name, for example Tables">
+        <select id="newKind"><option value="item">Stands in the room, gets its own drawing</option><option value="fixed">Fixed on a wall, drawn with the wall</option></select>
+        <button id="newOk">Add</button> <button id="newNo">Cancel</button>
+      </div>
+    </section>
+    <section id="right">
+      <div id="tools">
+        <span id="count"></span>
+        <select id="to" aria-label="Move to layer"></select>
+        <button id="join" title="Loose pieces that belong to one piece of furniture">Make one item</button>
+        <button id="split" title="A group that holds several things, or pieces that were made one item">Split into parts</button>
+        <button id="reset" title="Forget what you chose by hand for these">Reset</button>
+      </div>
+      <div id="list"></div>
+    </section>
+  </main>
+  <footer><label><input type="checkbox" id="only"> <span id="onlyText">Only the rooms of the ticked scenes</span></label><button id="again" title="After you changed something in the model">Refresh</button><button id="cancel">Cancel</button><button id="save" class="main">Save the tour&hellip;</button></footer>
+</div>
+<div id="say"></div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); }, su = window.sketchup || {}, D = null, shown = null, ticked = {}, filter = null, fromModel = 0, timer;
+  function call(name) { var a = [].slice.call(arguments, 1); if (su[name]) su[name].apply(su, a); else if (window.fake) window.fake(name, a); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function say(t) { $('say').textContent = t; $('say').style.display = 'block'; clearTimeout(timer); timer = setTimeout(function () { $('say').style.display = 'none'; }, 6000); }
+  function many(n, one, more) { return n + ' ' + (n === 1 ? one : more); }
+  function list() { return D.units.map(function (u, i) { return i; }).filter(function (i) { return filter ? filter.f(D.units[i]) : D.units[i].c === shown; }); }
+  function ids() { return Object.keys(ticked).map(Number); }
+
+  function draw() {
+    var n = {}, off = {}, box;
+    D.units.forEach(function (u) { n[u.c] = (n[u.c] || 0) + 1; });
+    D.categories.forEach(function (c) { if (!c.on) off[c.n] = 1; });
+    $('rooms').textContent = 'Rooms: ' + D.rooms.join(', ') + '. Select groups here or in SketchUp, then choose their layer. Your SketchUp layers do not change.';
+    // warnings
+    box = $('notes'); box.innerHTML = '';
+    function note(text, f, title) {
+      var d = el('div'); d.appendChild(el('span', '', text));
+      if (f) { var b = el('button', '', 'Show'); b.onclick = function () { filter = { f: f, title: title }; shown = null; draw(); }; d.appendChild(b); }
+      box.appendChild(d);
+    }
+    var used = D.units.filter(function (u) { return !off[u.c]; }), plain = used.filter(function (u) { return u.plain && !u.hand; }).length, mixed = used.filter(function (u) { return u.mixed.length; }).length;
+    if (plain) note(many(plain, 'group is', 'groups are') + ' on no layer in SketchUp (Layer0).', function (u) { return u.plain && !u.hand && !off[u.c]; }, 'On no layer in SketchUp');
+    if (mixed) note(many(mixed, 'group holds', 'groups hold') + ' pieces from another layer. If that layer is hidden, those pieces are missing.', function (u) { return u.mixed.length && !off[u.c]; }, 'With pieces from another layer');
+    if (D.loose) note(many(D.loose, 'loose face is', 'loose faces are') + ' in no group: visible in the 3D view, but not in the drawings.');
+    // kinds of contractor
+    box = $('types'); box.innerHTML = '';
+    [['all', 'Everyone'], ['wood', 'Wood work'], ['civil', 'Civil work'], ['electrical', 'Electrical']].forEach(function (t) {
+      var b = el('button', D.type === t[0] ? 'lit' : '', t[1]); b.onclick = function () { call('type', t[0]); }; box.appendChild(b);
+    });
+    // layers
+    box = $('catList'); box.innerHTML = '';
+    function cat(name, c) {
+      var d = el('div', 'cat' + (!filter && shown === name ? ' lit' : '') + (c ? (c.on ? '' : ' off') : ' none'));
+      if (c) {
+        var i = el('input'); i.type = 'checkbox'; i.checked = c.on; i.disabled = c.always; i.title = c.always ? 'Always in the tour' : 'In the tour'; i.setAttribute('aria-label', name + ' in the tour');
+        i.onclick = function (e) { e.stopPropagation(); }; i.onchange = function () { call('toggle', name, i.checked); };
+        d.appendChild(i);
+      }
+      d.appendChild(el('span', '', name)); d.appendChild(el('i', '', String(n[name] || 0)));
+      d.onclick = function () { shown = name; filter = null; draw(); };
+      box.appendChild(d);
+    }
+    if (n[D.unsorted]) cat(D.unsorted);
+    D.categories.forEach(function (c) { cat(c.n, c); });
+    // move to
+    var to = $('to'); to.innerHTML = ''; to.appendChild(new Option('Move to layer\u2026', ''));
+    D.categories.forEach(function (c) { to.appendChild(new Option(c.n, c.n)); });
+    $('only').checked = D.roomsOnly;
+    $('onlyText').textContent = 'Only the rooms of the ticked scenes' + (D.roomsOnly && D.away ? ' (' + many(D.away, 'group', 'groups') + ' in other rooms left out)' : '');
+    rows(); $('save').disabled = false;
+  }
+  function rows() {
+    var box = $('list'), top = box.scrollTop, all = list(); box.innerHTML = '';
+    if (filter) { var h = el('div', 'row'); h.appendChild(el('b', 't', filter.title)); var x = el('button', '', 'Close'); x.onclick = function () { filter = null; first(); draw(); }; h.appendChild(x); box.appendChild(h); }
+    if (!all.length) box.appendChild(el('div', 'empty', 'Nothing here yet. Select a group in SketchUp or in another layer of this list, then use "Move to layer".'));
+    all.forEach(function (i) {
+      var u = D.units[i], r = el('div', 'row' + (ticked[i] ? ' on' : '')), c = el('input'), t = el('div', 't'), b = el('button', '', 'Look');
+      c.type = 'checkbox'; c.checked = !!ticked[i]; r.appendChild(c);
+      t.appendChild(el('b', '', u.name)); if (u.joined) t.appendChild(el('u', '', 'one item (' + String.fromCharCode(64 + (u.joined - 1) % 26 + 1) + ')'));
+      var s = el('small', '', [u.size, u.room, 'layer ' + u.layer].concat(filter ? ['sorted as ' + u.c] : []).join('  \u00B7  '));
+      if (u.mixed.length) s.appendChild(el('em', '', '  \u00B7  also holds: ' + u.mixed.join(', ')));
+      t.appendChild(s); r.appendChild(t);
+      b.onclick = function (e) { e.stopPropagation(); ticked = {}; ticked[i] = 1; send(); call('look', i); }; b.title = 'Show it in SketchUp'; r.appendChild(b);
+      r.onclick = function () { if (ticked[i]) delete ticked[i]; else ticked[i] = 1; send(); };
+      box.appendChild(r);
+    });
+    box.scrollTop = top; tools();
+  }
+  function send() { fromModel = 0; call('pick', ids()); rows(); }
+  function tools() {
+    var n = fromModel || ids().length;
+    $('count').textContent = n ? n + ' selected' : 'Select first';
+    ['to', 'join', 'split', 'reset'].forEach(function (k) { $(k).disabled = !n || (k === 'join' && n < 2); });
+  }
+  function first() { // what still needs sorting comes first
+    var has = D.units.some(function (u) { return u.c === D.unsorted; });
+    shown = has ? D.unsorted : (D.categories.filter(function (c) { return D.units.some(function (u) { return u.c === c.n; }); })[0] || D.categories[0]).n;
+  }
+  window.SORT = {
+    show: function (d) {
+      D = d; ticked = {}; fromModel = 0;
+      d.units.forEach(function (u, i) { if (u.picked) ticked[i] = 1; });
+      if (!filter && (!shown || (shown !== d.unsorted && !d.categories.some(function (c) { return c.n === shown; })) || (shown === d.unsorted && !d.units.some(function (u) { return u.c === shown; })))) first();
+      if (filter && !d.units.some(filter.f)) { filter = null; first(); }
+      draw();
+    },
+    picked: function (p) { // selected in SketchUp
+      ticked = {}; p.rows.forEach(function (i) { ticked[i] = 1; }); fromModel = p.count;
+      if (p.outside) say('This is not in the rooms of this tour, or it is hidden.');
+      if (p.rows.length && !p.rows.some(function (i) { return filter ? filter.f(D.units[i]) : D.units[i].c === shown; })) { filter = null; shown = D.units[p.rows[0]].c; }
+      draw();
+      var r = document.querySelector('.row.on'); if (r) r.scrollIntoView({ block: 'nearest' });
+    },
+    tell: function (t) { say(t.text); }
+  };
+  $('to').onchange = function () { var v = $('to').value; if (v) call('move', v); };
+  $('join').onclick = function () { call('join'); };
+  $('split').onclick = function () { call('split'); };
+  $('reset').onclick = function () { call('reset'); };
+  $('add').onclick = function () { $('new').classList.add('open'); $('newName').focus(); };
+  $('newNo').onclick = function () { $('new').classList.remove('open'); };
+  $('newOk').onclick = function () { if (!$('newName').value.trim()) return; call('add', $('newName').value, $('newKind').value); $('newName').value = ''; $('new').classList.remove('open'); };
+  $('newName').onkeydown = function (e) { if (e.key === 'Enter') $('newOk').click(); };
+  $('only').onchange = function () { call('rooms', $('only').checked); };
+  $('again').onclick = function () { call('refresh'); };
+  $('cancel').onclick = function () { call('cancel'); };
+  $('save').disabled = true;
+  $('save').onclick = function () { call('save'); };
+  call('ready');
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 {
-  "version": "0.9.1",
+  "version": "0.10.0",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 117754,
-  "notes": "Contractor tour: switchboards and other small things keep their outlines from far away. Dimensions placed in the SketchUp model now show in the tour, with a button to hide them."
+  "size": 172186,
+  "notes": "Working drawings in the contractor tour: tap furniture or a wall and get a sheet with sizes as PDF or print. A new sorting window before saving puts groups into layers and exports only the ticked rooms. Better Measure tool (corner, middle and 90 degree signs, sizes can be moved), units, zoom to the cursor, height up to the ceiling."
 }
