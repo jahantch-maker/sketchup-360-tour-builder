@@ -4261,6 +4261,7 @@ var TOUR = __TOUR_DATA__;
         var it = owner[hit.i] >= 0 ? items[owner[hit.i]] : null;
         if (it && it.kind === 'item') { toggle(it); return; }
         var w = wallFor(hit.p);
+        if (!w && it && it.kind === 'fixed') { toggle(it); return; } // a cladding that stands in front of no wall
         if (!w) { $('drawText').textContent = 'No wall here. Tap another spot'; pointTools(); return; }
         var old = picks.filter(function (p) { return p.w && times(p.w.n, w.n) > 0.999 && Math.abs(times(minus(p.w.at, w.at), w.n)) < 1 && Math.abs(p.w.mid - w.mid) < 12; })[0];
         if (old) picks = picks.filter(function (p) { return p !== old; }); else picks.push({ w: w, name: w.name });
@@ -4411,7 +4412,7 @@ var TOUR = __TOUR_DATA__;
             box.appendChild(b);
           });
         } else layers.forEach(function (l, k) {
-          if (l.k !== 'item') return;
+          if (l.k !== 'item' && !(l.k === 'fixed' && /clad|mould|mold|panel|sheet/i.test(l.n))) return;
           var mine = items.filter(function (it) { return it.l === k; });
           mine.sort(function (a, b) { return inRoom(b) - inRoom(a) || a.n - b.n; });
           if (!mine.length) return;
@@ -4471,7 +4472,7 @@ var TOUR = __TOUR_DATA__;
         var t = best * Math.PI / 180, X = [Math.cos(t), Math.sin(t), 0], b = bounds([].concat.apply([], list.map(function (i) { return i.list; })), [X, [-X[1], X[0], 0], UP]);
         var size = [b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]], mid = [0, 1].map(function (k) { return (b.lo[k] + b.hi[k]) / 2; }), Y = [-X[1], X[0], 0];
         var spot = [0, 1, 2].map(function (k) { return X[k] * mid[0] + Y[k] * mid[1] + (k === 2 ? (b.lo[2] + b.hi[2]) / 2 : 0); }), shell = {}, found = [];
-        items.forEach(function (it) { if (it.kind !== 'item') for (var k in it.has) shell[k] = 1; });
+        items.forEach(function (it) { if (it.kind !== 'item' && list.indexOf(it) < 0) for (var k in it.has) shell[k] = 1; });
         scene.only = shell;
         [X, neg(X), Y, neg(Y)].forEach(function (d, k) {
           var wide = size[k < 2 ? 1 : 0], deep = size[k < 2 ? 0 : 1], h = scene.ray(spot, neg(d), deep / 2 + 400), gap = h ? h.t - deep / 2 : 400;

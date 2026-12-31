@@ -1,6 +1,6 @@
 {
-  "version": "0.10.0",
+  "version": "0.10.1",
   "rbz": "dist/su360_tour_builder.rbz",
-  "size": 172186,
-  "notes": "Working drawings in the contractor tour: tap furniture or a wall and get a sheet with sizes as PDF or print. A new sorting window before saving puts groups into layers and exports only the ticked rooms. Better Measure tool (corner, middle and 90 degree signs, sizes can be moved), units, zoom to the cursor, height up to the ceiling."
+  "size": 172386,
+  "notes": "Fix: a building whose outer group is on a furniture layer no longer counts as one piece of furniture, so walls and claddings can be tapped again. Wall claddings are now in the list of the Drawings too."
 }
